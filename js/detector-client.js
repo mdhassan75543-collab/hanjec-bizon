@@ -273,5 +273,93 @@ window.HB_DETECTOR = {
       ctx.fillStyle = det.category === 'humans' || det.category === 'general' ? '#ffffff' : '#04150c';
       ctx.fillText(labelText, x + padX, pillY + pillH / 2 + 0.5);
     });
+  },
+
+  drawImageDetections(canvasEl, imgEl, detections, fit = 'cover') {
+    if (!canvasEl || !imgEl) return;
+    const rect = canvasEl.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.round(rect.width);
+    const height = Math.round(rect.height);
+
+    if (canvasEl.width !== width * dpr || canvasEl.height !== height * dpr) {
+      canvasEl.width = width * dpr;
+      canvasEl.height = height * dpr;
+    }
+
+    const ctx = canvasEl.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    const iw = imgEl.naturalWidth || width;
+    const ih = imgEl.naturalHeight || height;
+    const scale = fit === 'contain' ? Math.min(width / iw, height / ih) : Math.max(width / iw, height / ih);
+    const drawW = iw * scale;
+    const drawH = ih * scale;
+    const offsetX = (width - drawW) / 2;
+    const offsetY = (height - drawH) / 2;
+
+    ctx.font = '600 12px Inter, system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+
+    detections.forEach((det) => {
+      const box = det.bbox || { x: 0, y: 0, w: 0, h: 0 };
+      const x = offsetX + box.x * drawW;
+      const y = offsetY + box.y * drawH;
+      const w = box.w * drawW;
+      const h = box.h * drawH;
+      const color = this.categoryColors[det.category] || '#00e676';
+      const pct = Math.round((det.confidence || 0) * 1000) / 10;
+      const labelText = `${det.label} ${pct.toFixed(1)}%`;
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.2;
+      ctx.strokeRect(x, y, w, h);
+
+      ctx.fillStyle = `${color}18`;
+      ctx.fillRect(x, y, w, h);
+
+      const padX = 7;
+      const textW = ctx.measureText(labelText).width;
+      const pillW = textW + padX * 2;
+      const pillH = 20;
+      const pillY = y >= pillH + 2 ? y - pillH : y + 2;
+
+      ctx.fillStyle = color;
+      ctx.fillRect(x, pillY, pillW, pillH);
+
+      ctx.fillStyle = det.category === 'humans' || det.category === 'general' ? '#ffffff' : '#04150c';
+      ctx.fillText(labelText, x + padX, pillY + pillH / 2 + 0.5);
+    });
+  },
+
+  async connectStream({ name, url }) {
+    const res = await fetch(`${this.apiBase}/api/stream/connect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, url })
+    });
+    const data = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+    if (!res.ok) {
+      throw new Error(data.detail || data.error || 'Failed to connect to CCTV stream.');
+    }
+    return data;
+  },
+
+  async disconnectStream() {
+    const res = await fetch(`${this.apiBase}/api/stream/disconnect`, { method: 'POST' });
+    return res.json().catch(() => ({ connected: false }));
+  },
+
+  async fetchStreamFrame({ detect = false, conf = 0.35, category = 'multi' } = {}) {
+    const qs = `detect=${detect ? 'true' : 'false'}&conf=${encodeURIComponent(conf)}&category=${encodeURIComponent(category)}`;
+    const res = await fetch(`${this.apiBase}/api/stream/frame?${qs}`);
+    const data = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+    if (!res.ok) {
+      throw new Error(data.detail || data.error || 'Failed to read stream frame.');
+    }
+    return data;
   }
 };

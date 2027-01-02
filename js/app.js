@@ -17,6 +17,13 @@
     availableCameras: [],
     selectedCategory: 'multi',
     selectedSource: 'webcam',
+    mobileFacing: 'environment',
+    detAiActive: false,
+    detImageFile: null,
+    detVideoLoaded: false,
+    detCctvConnected: false,
+    detCctvAiActive: false,
+    detCctvTimer: null,
     customLabels: '',
     showDemoBoxes: false,
     notifications: HB_DATA.notifications.map((n) => ({ ...n })),
@@ -350,9 +357,29 @@
       const eng = info.detection_engine === 'ready' ? 'YOLO Ready' : 'Backend Online';
       badge.className = 'badge badge-emerald';
       badge.textContent = eng;
+      const detBadge = document.getElementById('detEngineBadge');
+      const sumEng = document.getElementById('sumEngineStatus');
+      if (detBadge) {
+        detBadge.className = 'badge badge-emerald';
+        detBadge.textContent = `${info.model_name || 'YOLO'} • ${info.device || 'ready'}`;
+      }
+      if (sumEng) {
+        sumEng.style.color = 'var(--emerald-400)';
+        sumEng.textContent = `${eng} (${info.model_name || 'yolov8n.pt'})`;
+      }
     } else {
       badge.className = 'badge badge-danger';
       badge.textContent = 'Backend Offline';
+      const detBadge = document.getElementById('detEngineBadge');
+      const sumEng = document.getElementById('sumEngineStatus');
+      if (detBadge) {
+        detBadge.className = 'badge badge-danger';
+        detBadge.textContent = 'Backend Offline';
+      }
+      if (sumEng) {
+        sumEng.style.color = '#ff4757';
+        sumEng.textContent = 'Offline (Webcam still works)';
+      }
     }
   }
 
@@ -503,6 +530,9 @@
 
       srcGrid.querySelectorAll('.option-card').forEach((btn) => {
         btn.addEventListener('click', () => {
+          if (state.selectedSource !== btn.dataset.source) {
+            resetDetectionPreview();
+          }
           state.selectedSource = btn.dataset.source;
           syncDetectionUI();
         });
@@ -538,30 +568,160 @@
     if (sumSrc) sumSrc.textContent = srcObj ? srcObj.title : 'Laptop Webcam';
     if (sumConf) sumConf.textContent = `${state.settings.confidence}%`;
 
-    // Update bounding box preview if demo overlay is visible
-    HB_UI.renderBoundingBoxes(document.getElementById('detBboxLayer'), HB_DATA.demoBoxes, {
-      showOverlay: state.showDemoBoxes && document.getElementById('detDemoImg')?.classList.contains('hidden') === false,
-      category: state.selectedCategory
+    // Keep fake bounding boxes off
+    const detBbox = document.getElementById('detBboxLayer');
+    if (detBbox) {
+      detBbox.innerHTML = '';
+      detBbox.classList.add('hidden');
+    }
+
+    // Live push category filter if WebSocket is active
+    if (state.detAiActive && window.HB_DETECTOR) {
+      HB_DETECTOR.sendConfig({ category: state.selectedCategory });
+    }
+  }
+
+  function updateDetCounts(counts = { humans: 0, vehicles: 0, animals: 0, general: 0 }, total = 0, inferenceMs = null) {
+    const set = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    };
+    set('detCountTotal', total);
+    set('detCountHumans', counts.humans ?? 0);
+    set('detCountVehicles', counts.vehicles ?? 0);
+    set('detCountAnimals', counts.animals ?? 0);
+    set('detCountGeneral', counts.general ?? 0);
+    set('detInferenceMs', inferenceMs !== null && inferenceMs !== undefined ? `${inferenceMs} ms` : '-- ms');
+  }
+
+  function stopDetCctvPolling() {
+    if (state.detCctvTimer) {
+      clearTimeout(state.detCctvTimer);
+      state.detCctvTimer = null;
+    }
+  }
+
+  function syncDetAiButtons(streamReady = false) {
+    const webBtn = document.getElementById('detAiToggleBtn');
+    const mobBtn = document.getElementById('detMobileAiBtn');
+    const vidBtn = document.getElementById('detVideoAiBtn');
+    const cctvAiBtn = document.getElementById('cctvAiToggleBtn');
+    if (webBtn) {
+      webBtn.disabled = !(streamReady && state.selectedSource === 'webcam');
+      webBtn.textContent = state.detAiActive && state.selectedSource === 'webcam' ? 'AI Detection: ON' : 'AI Detection: OFF';
+    }
+    if (mobBtn) {
+      mobBtn.disabled = !(streamReady && state.selectedSource === 'mobile');
+      mobBtn.textContent = state.detAiActive && state.selectedSource === 'mobile' ? 'AI Detection: ON' : 'AI Detection: OFF';
+    }
+    if (vidBtn) {
+      vidBtn.disabled = !state.detVideoLoaded;
+      vidBtn.textContent = state.detAiActive && state.selectedSource === 'video' ? 'Stop Video AI Detection' : 'Start Video AI Detection';
+    }
+    if (cctvAiBtn) {
+      cctvAiBtn.disabled = !state.detCctvConnected;
+      cctvAiBtn.textContent = state.detCctvAiActive ? 'AI Detection: ON' : 'AI Detection: OFF';
+    }
+  }
+
+  function stopDetAiDetection() {
+    state.detAiActive = false;
+    state.detCctvAiActive = false;
+    const canvas = document.getElementById('detDetectionCanvas');
+    if (window.HB_DETECTOR) HB_DETECTOR.stop(canvas);
+    updateDetCounts();
+    syncDetAiButtons(Boolean(HB_CAMERA.activeStream));
+  }
+
+  function startDetWsDetection(modeLabel) {
+    const video = document.getElementById('detPreviewVideo');
+    const canvas = document.getElementById('detDetectionCanvas');
+    const status = document.getElementById('detStatusText');
+    const badge = document.getElementById('detLiveBadge');
+    const badgeText = document.getElementById('detLiveBadgeText');
+    if (!video || !canvas || !window.HB_DETECTOR) return;
+
+    state.detAiActive = true;
+    syncDetAiButtons(true);
+
+    HB_DETECTOR.start({
+      videoEl: video,
+      canvasEl: canvas,
+      conf: (state.settings.confidence || 35) / 100,
+      category: state.selectedCategory,
+      onStatus: (st, msg) => {
+        if (st === 'connected') {
+          badge?.classList.remove('is-demo', 'is-offline');
+          if (badgeText) badgeText.textContent = `${modeLabel} • AI`;
+          if (status) status.textContent = `Real-Time YOLO Detection (${modeLabel})`;
+        } else if (st === 'offline') {
+          state.detAiActive = false;
+          syncDetAiButtons(Boolean(HB_CAMERA.activeStream));
+          if (badgeText) badgeText.textContent = modeLabel;
+          if (status) status.textContent = `${modeLabel} • AI Backend Offline`;
+          updateDetCounts();
+        } else if (status) {
+          status.textContent = msg;
+        }
+      },
+      onResult: (payload) => {
+        updateDetCounts(payload.counts, payload.total, payload.inference_ms);
+        const fpsEl = document.getElementById('detFpsValue');
+        if (fpsEl && payload.inference_ms > 0) {
+          fpsEl.textContent = `AI: ${Math.min(60, 1000 / payload.inference_ms).toFixed(1)} fps`;
+        }
+      },
+      onError: (msg) => {
+        HB_UI.showToast(msg, 'error');
+      }
     });
   }
 
   function resetDetectionPreview() {
+    stopDetAiDetection();
+    stopDetCctvPolling();
+    if (state.detCctvConnected && window.HB_DETECTOR) {
+      HB_DETECTOR.disconnectStream().catch(() => {});
+      state.detCctvConnected = false;
+      const badge = document.getElementById('cctvStatusBadge');
+      const disc = document.getElementById('cctvDisconnectBtn');
+      if (badge) { badge.className = 'badge badge-danger'; badge.textContent = 'Disconnected'; }
+      if (disc) disc.disabled = true;
+    }
+
     const video = document.getElementById('detPreviewVideo');
     const img = document.getElementById('detPreviewImg');
     const demoImg = document.getElementById('detDemoImg');
     const empty = document.getElementById('detEmptyState');
     const bbox = document.getElementById('detBboxLayer');
+    const canvas = document.getElementById('detDetectionCanvas');
+    const badge = document.getElementById('detLiveBadge');
+    const badgeText = document.getElementById('detLiveBadgeText');
+    const status = document.getElementById('detStatusText');
+    const fpsEl = document.getElementById('detFpsValue');
 
-    HB_CAMERA.stopStream();
+    HB_CAMERA.stopStream(video);
     HB_CAMERA.revokeObjectUrl();
-    video.classList.add('hidden');
-    video.removeAttribute('src');
-    video.srcObject = null;
-    video.controls = false;
-    img.classList.add('hidden');
-    demoImg.classList.add('hidden');
-    empty.classList.add('hidden');
-    bbox.classList.add('hidden');
+    if (window.HB_DETECTOR) HB_DETECTOR.clearCanvas(canvas);
+
+    state.detVideoLoaded = false;
+    video?.classList.add('hidden');
+    video?.removeAttribute('src');
+    if (video) {
+      video.srcObject = null;
+      video.controls = false;
+    }
+    img?.classList.add('hidden');
+    demoImg?.classList.add('hidden');
+    empty?.classList.remove('hidden');
+    bbox?.classList.add('hidden');
+    badge?.classList.add('is-offline');
+    badge?.classList.remove('is-demo');
+    if (badgeText) badgeText.textContent = 'IDLE';
+    if (status) status.textContent = 'Ready — choose a source';
+    if (fpsEl) fpsEl.textContent = 'FPS: --';
+    updateDetCounts();
+    syncDetAiButtons(false);
   }
 
   /* ------------------------------------------------------------------------
@@ -759,128 +919,278 @@
       });
     }
 
-    // Detection page camera actions
+    // Detection page camera actions (Laptop Webcam)
     document.getElementById('startWebcamBtn')?.addEventListener('click', () => {
       resetDetectionPreview();
       const video = document.getElementById('detPreviewVideo');
       const status = document.getElementById('detStatusText');
       const badge = document.getElementById('detLiveBadge');
+      const empty = document.getElementById('detEmptyState');
       status.textContent = 'Requesting laptop webcam...';
       HB_CAMERA.startWebcam(video, {
         facingMode: 'user',
-        onSuccess: () => {
+        onSuccess: (_stream, info) => {
+          empty.classList.add('hidden');
           video.classList.remove('hidden');
-          badge.classList.remove('is-demo');
+          badge.classList.remove('is-demo', 'is-offline');
           document.getElementById('detLiveBadgeText').textContent = 'WEBCAM LIVE';
-          status.textContent = 'Live Webcam Preview (AI model not yet connected)';
+          status.textContent = `${info.label} • Toggle AI Detection to run YOLO`;
+          if (info.frameRate) document.getElementById('detFpsValue').textContent = `FPS: ${info.frameRate}`;
+          syncDetAiButtons(true);
           HB_UI.showToast('Laptop webcam activated.');
         },
         onError: (msg) => {
-          document.getElementById('detEmptyState').classList.remove('hidden');
+          empty.classList.remove('hidden');
           document.getElementById('detEmptyText').textContent = msg;
           status.textContent = 'Permission denied or camera unavailable';
+          syncDetAiButtons(false);
           HB_UI.showToast(msg, 'error');
         }
       });
     });
 
-    document.getElementById('startMobileCamBtn')?.addEventListener('click', () => {
+    document.getElementById('detAiToggleBtn')?.addEventListener('click', () => {
+      if (state.detAiActive) stopDetAiDetection();
+      else startDetWsDetection('WEBCAM');
+    });
+
+    // Mobile Camera + Front/Rear switching
+    async function openDetMobileCamera() {
       resetDetectionPreview();
       const video = document.getElementById('detPreviewVideo');
       const status = document.getElementById('detStatusText');
       const badge = document.getElementById('detLiveBadge');
-      status.textContent = 'Requesting mobile rear camera...';
+      const empty = document.getElementById('detEmptyState');
+      status.textContent = `Requesting mobile ${state.mobileFacing === 'environment' ? 'rear' : 'front'} camera...`;
       HB_CAMERA.startWebcam(video, {
-        facingMode: 'environment',
-        onSuccess: () => {
+        facingMode: state.mobileFacing,
+        onSuccess: (_stream, info) => {
+          empty.classList.add('hidden');
           video.classList.remove('hidden');
-          badge.classList.remove('is-demo');
+          badge.classList.remove('is-demo', 'is-offline');
           document.getElementById('detLiveBadgeText').textContent = 'MOBILE LIVE';
-          status.textContent = 'Mobile Camera Preview (AI model not yet connected)';
+          status.textContent = `Mobile (${state.mobileFacing === 'environment' ? 'Rear' : 'Front'}) • ${info.label}`;
+          if (info.frameRate) document.getElementById('detFpsValue').textContent = `FPS: ${info.frameRate}`;
+          syncDetAiButtons(true);
           HB_UI.showToast('Mobile camera activated.');
         },
         onError: (msg) => {
-          document.getElementById('detEmptyState').classList.remove('hidden');
+          empty.classList.remove('hidden');
           document.getElementById('detEmptyText').textContent = msg;
-          status.textContent = 'Mobile camera unavailable';
+          status.textContent = 'Mobile camera unavailable (HTTPS required remotely)';
+          syncDetAiButtons(false);
           HB_UI.showToast(msg, 'error');
         }
       });
+    }
+
+    document.getElementById('startMobileCamBtn')?.addEventListener('click', openDetMobileCamera);
+    document.getElementById('switchMobileFacingBtn')?.addEventListener('click', () => {
+      state.mobileFacing = state.mobileFacing === 'environment' ? 'user' : 'environment';
+      const btn = document.getElementById('switchMobileFacingBtn');
+      if (btn) btn.textContent = `Switch: ${state.mobileFacing === 'environment' ? 'Rear' : 'Front'}`;
+      if (HB_CAMERA.activeStream && state.selectedSource === 'mobile') {
+        openDetMobileCamera();
+      }
+    });
+    document.getElementById('stopMobileCamBtn')?.addEventListener('click', resetDetectionPreview);
+    document.getElementById('detMobileAiBtn')?.addEventListener('click', () => {
+      if (state.detAiActive) stopDetAiDetection();
+      else startDetWsDetection('MOBILE');
     });
 
-    document.getElementById('stopCameraBtn')?.addEventListener('click', () => {
-      resetDetectionPreview();
-      document.getElementById('detDemoImg').classList.remove('hidden');
-      document.getElementById('detLiveBadge').classList.add('is-demo');
-      document.getElementById('detLiveBadgeText').textContent = 'DEMO PREVIEW';
-      document.getElementById('detStatusText').textContent = 'Camera stopped — showing demo scene';
-      HB_UI.renderBoundingBoxes(document.getElementById('detBboxLayer'), HB_DATA.demoBoxes, {
-        showOverlay: state.showDemoBoxes,
-        category: state.selectedCategory
-      });
-      HB_UI.showToast('Camera stream stopped.');
-    });
-
-    document.getElementById('toggleOverlayBtn')?.addEventListener('click', () => {
-      state.showDemoBoxes = !state.showDemoBoxes;
-      syncDetectionUI();
-      HB_UI.showToast(state.showDemoBoxes ? 'Placeholder overlay enabled.' : 'Placeholder overlay hidden.');
-    });
+    document.getElementById('stopCameraBtn')?.addEventListener('click', resetDetectionPreview);
+    document.getElementById('clearDetViewportBtn')?.addEventListener('click', resetDetectionPreview);
 
     document.getElementById('detFullscreenBtn')?.addEventListener('click', () => {
       HB_CAMERA.toggleFullscreen(document.getElementById('detFeedViewport'));
     });
 
-    // Image Upload
+    // Image Upload + REAL YOLO Detection
     const imageInput = document.getElementById('imageUploadInput');
     document.getElementById('imageDropzone')?.addEventListener('click', () => imageInput?.click());
     imageInput?.addEventListener('change', (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        HB_UI.showToast('Please select a valid image file (JPG, PNG, WEBP, BMP).', 'error');
+        return;
+      }
       resetDetectionPreview();
+      state.detImageFile = file;
       const img = document.getElementById('detPreviewImg');
+      const runBtn = document.getElementById('runImageDetectBtn');
+      const meta = document.getElementById('imageUploadMeta');
       HB_CAMERA.previewImageFile(file, img, {
         onReady: () => {
+          document.getElementById('detEmptyState').classList.add('hidden');
           img.classList.remove('hidden');
+          document.getElementById('detLiveBadge').classList.remove('is-offline');
           document.getElementById('detLiveBadge').classList.add('is-demo');
-          document.getElementById('detLiveBadgeText').textContent = 'IMAGE PREVIEW';
-          document.getElementById('detStatusText').textContent = `Loaded: ${file.name} (Frontend preview)`;
-          HB_UI.showToast(`Image loaded: ${file.name}`);
+          document.getElementById('detLiveBadgeText').textContent = 'IMAGE LOADED';
+          document.getElementById('detStatusText').textContent = `Loaded: ${file.name} — click Run YOLO Detection`;
+          if (meta) meta.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+          if (runBtn) runBtn.disabled = false;
         }
       });
     });
 
-    // Video Upload
+    document.getElementById('runImageDetectBtn')?.addEventListener('click', async () => {
+      if (!state.detImageFile) return;
+      const status = document.getElementById('detStatusText');
+      const btn = document.getElementById('runImageDetectBtn');
+      const img = document.getElementById('detPreviewImg');
+      const canvas = document.getElementById('detDetectionCanvas');
+      btn.disabled = true;
+      status.textContent = 'Running YOLO inference on image...';
+      try {
+        const res = await HB_DETECTOR.detectImageFile(state.detImageFile, {
+          conf: (state.settings.confidence || 35) / 100,
+          category: state.selectedCategory
+        });
+        HB_DETECTOR.drawImageDetections(canvas, img, res.detections || [], 'contain');
+        updateDetCounts(res.counts, res.total, res.inference_ms);
+        document.getElementById('detLiveBadge').classList.remove('is-demo', 'is-offline');
+        document.getElementById('detLiveBadgeText').textContent = 'YOLO RESULT';
+        document.getElementById('detFpsValue').textContent = `${res.inference_ms} ms`;
+        status.textContent = `${res.total} object(s) detected via ${res.model} (${res.device})`;
+        HB_UI.showToast(`Detected ${res.total} object(s) in ${res.inference_ms} ms.`);
+      } catch (err) {
+        status.textContent = `Detection failed: ${err.message}`;
+        HB_UI.showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Video Upload + Frame-by-Frame REAL YOLO Detection via WebSocket
     const videoInput = document.getElementById('videoUploadInput');
     document.getElementById('videoDropzone')?.addEventListener('click', () => videoInput?.click());
     videoInput?.addEventListener('change', (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
+      if (!file.type.startsWith('video/')) {
+        HB_UI.showToast('Please select a valid video file (MP4, WEBM, MOV).', 'error');
+        return;
+      }
       resetDetectionPreview();
       const video = document.getElementById('detPreviewVideo');
+      const meta = document.getElementById('videoUploadMeta');
       HB_CAMERA.previewVideoFile(file, video, {
         onReady: () => {
+          state.detVideoLoaded = true;
+          document.getElementById('detEmptyState').classList.add('hidden');
           video.classList.remove('hidden');
+          document.getElementById('detLiveBadge').classList.remove('is-offline');
           document.getElementById('detLiveBadge').classList.add('is-demo');
-          document.getElementById('detLiveBadgeText').textContent = 'VIDEO PREVIEW';
-          document.getElementById('detStatusText').textContent = `Playing: ${file.name} (Frontend preview)`;
-          HB_UI.showToast(`Video loaded: ${file.name}`);
+          document.getElementById('detLiveBadgeText').textContent = 'VIDEO READY';
+          document.getElementById('detStatusText').textContent = `Playing: ${file.name} — start AI to analyze frames`;
+          if (meta) meta.textContent = `${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
+          syncDetAiButtons(false);
         }
       });
     });
 
-    // CCTV Form
-    document.getElementById('cctvConfigForm')?.addEventListener('submit', (e) => {
+    document.getElementById('detVideoAiBtn')?.addEventListener('click', () => {
+      if (state.detAiActive) {
+        stopDetAiDetection();
+        const badgeText = document.getElementById('detLiveBadgeText');
+        if (badgeText) badgeText.textContent = 'VIDEO READY';
+      } else {
+        startDetWsDetection('VIDEO');
+      }
+    });
+
+    // CCTV / IP Camera (Backend OpenCV Stream Proxy — credentials redacted)
+    async function pollCctvFrame() {
+      if (!state.detCctvConnected) return;
+      const img = document.getElementById('detPreviewImg');
+      const canvas = document.getElementById('detDetectionCanvas');
+      const status = document.getElementById('detStatusText');
+      try {
+        const data = await HB_DETECTOR.fetchStreamFrame({
+          detect: state.detCctvAiActive,
+          conf: (state.settings.confidence || 35) / 100,
+          category: state.selectedCategory
+        });
+        if (!state.detCctvConnected) return;
+        img.onload = () => {
+          if (data.detection) {
+            HB_DETECTOR.drawImageDetections(canvas, img, data.detection.detections || [], 'contain');
+            updateDetCounts(data.detection.counts, data.detection.total, data.detection.inference_ms);
+            document.getElementById('detFpsValue').textContent = `${data.detection.inference_ms} ms`;
+            status.textContent = `CCTV AI • ${data.detection.total} object(s) (${data.name})`;
+          } else {
+            HB_DETECTOR.clearCanvas(canvas);
+            status.textContent = `CCTV Live • ${data.name}`;
+          }
+        };
+        img.src = data.frame;
+        img.classList.remove('hidden');
+        document.getElementById('detEmptyState').classList.add('hidden');
+      } catch (err) {
+        status.textContent = `CCTV stream error: ${err.message}`;
+      }
+      if (state.detCctvConnected) {
+        state.detCctvTimer = setTimeout(pollCctvFrame, state.detCctvAiActive ? 180 : 120);
+      }
+    }
+
+    document.getElementById('cctvConfigForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = document.getElementById('cctvName').value.trim() || 'CCTV Camera';
       const url = document.getElementById('cctvUrl').value.trim();
       const statusEl = document.getElementById('cctvConfigStatus');
+      const badge = document.getElementById('cctvStatusBadge');
+      const discBtn = document.getElementById('cctvDisconnectBtn');
+      const connBtn = document.getElementById('cctvConnectBtn');
+
       if (!url) {
-        HB_UI.showToast('Please enter a valid RTSP or stream URL.', 'error');
+        HB_UI.showToast('Please enter a valid RTSP or HTTP stream URL.', 'error');
         return;
       }
-      statusEl.innerHTML = `<span class="badge badge-sample">Saved locally</span> Config stored for <strong>${name}</strong>. No backend stream bridge is connected yet — integrate OpenCV/FFmpeg/WebRTC to view RTSP live in browser.`;
-      HB_UI.showToast(`Saved config for ${name} (not yet connected).`);
+
+      connBtn.disabled = true;
+      badge.className = 'badge badge-sample';
+      badge.textContent = 'Connecting...';
+      statusEl.textContent = 'Opening stream via Python/OpenCV backend proxy...';
+
+      try {
+        resetDetectionPreview();
+        const res = await HB_DETECTOR.connectStream({ name, url });
+        state.detCctvConnected = true;
+        badge.className = 'badge badge-emerald';
+        badge.textContent = 'Connected';
+        discBtn.disabled = false;
+        statusEl.innerHTML = `Connected to <strong>${res.name}</strong> at <code>${res.url}</code> (${res.width}×${res.height}). Credentials are redacted.`;
+        document.getElementById('detLiveBadge').classList.remove('is-demo', 'is-offline');
+        document.getElementById('detLiveBadgeText').textContent = 'CCTV LIVE';
+        syncDetAiButtons(false);
+        pollCctvFrame();
+        HB_UI.showToast(`Connected to ${res.name}.`);
+      } catch (err) {
+        badge.className = 'badge badge-danger';
+        badge.textContent = 'Error';
+        statusEl.textContent = err.message;
+        HB_UI.showToast(err.message, 'error');
+      } finally {
+        connBtn.disabled = false;
+      }
+    });
+
+    document.getElementById('cctvDisconnectBtn')?.addEventListener('click', () => {
+      resetDetectionPreview();
+      document.getElementById('cctvConfigStatus').textContent = 'Stream disconnected.';
+      HB_UI.showToast('CCTV stream disconnected.');
+    });
+
+    document.getElementById('cctvAiToggleBtn')?.addEventListener('click', () => {
+      state.detCctvAiActive = !state.detCctvAiActive;
+      if (!state.detCctvAiActive) {
+        HB_DETECTOR.clearCanvas(document.getElementById('detDetectionCanvas'));
+        updateDetCounts();
+      }
+      syncDetAiButtons(false);
     });
 
     // Analytics Filter

@@ -11,9 +11,17 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
+from pydantic import BaseModel, Field
+
 from .config import settings
 from .detector import RECOMMENDED_MODELS, detector
 from .schemas import DetectionResponse, HealthResponse, ModelsResponse
+from .stream_proxy import stream_manager
+
+
+class StreamConnectRequest(BaseModel):
+    name: str = Field(default="CCTV Camera", max_length=100)
+    url: str = Field(..., min_length=4, max_length=512)
 
 
 @asynccontextmanager
@@ -22,6 +30,7 @@ async def lifespan(_app: FastAPI):
     if detector.list_local_models():
         await asyncio.to_thread(detector.load)
     yield
+    stream_manager.disconnect()
 
 
 app = FastAPI(
@@ -205,3 +214,46 @@ async def websocket_detect(websocket: WebSocket) -> None:
         return
     except Exception:
         return
+
+
+# --------------------------------------------------------------------------
+# CCTV / IP Camera Stream Proxy Endpoints (Phase 3)
+# --------------------------------------------------------------------------
+@app.post("/api/stream/connect", tags=["CCTV Stream"])
+async def connect_stream(body: StreamConnectRequest) -> dict:
+    """Connect the backend OpenCV VideoCapture proxy to an RTSP/HTTP stream.
+    Credentials in stream URLs are never logged or returned in responses.
+    """
+    result = await asyncio.to_thread(stream_manager.connect, body.url, body.name)
+    if not result.get("connected"):
+        raise HTTPException(status_code=400, detail=result.get("error", "Unable to connect to stream."))
+    return result
+
+
+@app.post("/api/stream/disconnect", tags=["CCTV Stream"])
+async def disconnect_stream() -> dict:
+    """Release the active CCTV stream handle."""
+    return await asyncio.to_thread(stream_manager.disconnect)
+
+
+@app.get("/api/stream/status", tags=["CCTV Stream"])
+async def get_stream_status() -> dict:
+    """Return sanitized CCTV stream connection status."""
+    return stream_manager.status()
+
+
+@app.get("/api/stream/frame", tags=["CCTV Stream"])
+async def get_stream_frame(
+    detect: bool = Query(default=False, description="Run YOLO detection on this frame"),
+    conf: float = Query(default=settings.default_confidence, ge=0.05, le=0.99),
+    category: str = Query(default="multi", description="multi | humans | vehicles | animals | general"),
+) -> dict:
+    """Fetch the latest JPEG frame from the connected CCTV stream (optionally with YOLO)."""
+    try:
+        result = await asyncio.to_thread(stream_manager.read_frame_jpeg, detect, conf, category)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not result.get("success"):
+        status_code = 404 if not result.get("connected") else 502
+        raise HTTPException(status_code=status_code, detail=result.get("error", "Unable to read stream frame."))
+    return result

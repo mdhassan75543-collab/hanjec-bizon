@@ -272,15 +272,10 @@
         <section class="page-view" data-page="detection" aria-label="Detection Workspace">
           <div class="page-header">
             <div>
-              <h1>Detection Workspace</h1>
-              <p>Choose what to detect and configure your preferred camera or media source.</p>
+              <h1>Multi-Source Detection Workspace</h1>
+              <p>Run real YOLOv8n object detection on Laptop Webcam, Mobile Camera, Uploaded Images, Videos, or CCTV/IP streams.</p>
             </div>
-            <span class="badge badge-sample">Frontend Prototype • Model Pending</span>
-          </div>
-
-          <div class="prototype-notice">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
-            <div><strong>Heads up:</strong> Browser webcam, mobile camera, image upload and video upload previews work locally right now. Real AI object detection is <strong>not yet active</strong> until a Python/OpenCV/YOLO inference server is connected.</div>
+            <span class="badge badge-emerald" id="detEngineBadge">YOLO Backend Ready</span>
           </div>
 
           <div class="detection-layout">
@@ -291,34 +286,42 @@
                 <div class="option-grid" id="detectionCategoryGrid"></div>
                 <div class="source-panel hidden" id="customCategoryPanel">
                   <h4>Custom Detection Labels</h4>
-                  <p>Specify comma-separated object classes to pass to a future YOLO model.</p>
+                  <p>Optional note for future custom-trained YOLO weights. Standard COCO filtering currently supports Humans, Vehicles, Animals, General Objects, and Multiple Objects.</p>
                   <input type="text" class="input-control" placeholder="e.g., helmet, vest, forklift, package" />
                 </div>
               </div>
 
               <div class="selector-section" style="margin-bottom:0;">
-                <h2 class="selector-title">2. Which camera source do you want to use?</h2>
+                <h2 class="selector-title">2. Choose your detection source</h2>
                 <div class="option-grid" id="cameraSourceGrid"></div>
 
-                <!-- Source Panels -->
+                <!-- Laptop Webcam -->
                 <div class="source-panel" data-source-panel="webcam">
-                  <h4>Laptop Webcam Preview</h4>
-                  <p>Requests local camera permission using <code>navigator.mediaDevices.getUserMedia()</code>. No video leaves your device.</p>
+                  <h4>Laptop Webcam — Live YOLO Detection</h4>
+                  <p>Uses <code>navigator.mediaDevices.getUserMedia()</code> locally and streams frames over WebSocket to your YOLO backend.</p>
                   <div class="detection-controls-bar" style="margin-top:0;">
-                    <button type="button" class="btn btn-primary btn-sm" id="startWebcamBtn">Enable Webcam</button>
-                    <button type="button" class="btn btn-secondary btn-sm" id="stopCameraBtn">Stop & Show Demo</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="startWebcamBtn">Start Webcam</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="stopCameraBtn">Stop</button>
+                    <button type="button" class="btn btn-outline-emerald btn-sm" id="detAiToggleBtn" disabled>AI Detection: OFF</button>
                   </div>
                 </div>
 
+                <!-- Mobile Camera -->
                 <div class="source-panel hidden" data-source-panel="mobile">
-                  <h4>Mobile Camera Preview</h4>
-                  <p>Requests the rear-facing camera (<code>facingMode: "environment"</code>) on supported mobile browsers.</p>
-                  <button type="button" class="btn btn-primary btn-sm" id="startMobileCamBtn">Open Mobile Camera</button>
+                  <h4>Mobile Camera — Front / Rear Switch</h4>
+                  <p>Access your phone camera directly in the browser. For <strong>remote mobile access</strong> on your local network, browsers require <strong>HTTPS</strong> (e.g., TLS cert or HTTPS tunnel) — plain <code>http://192.168.x.x</code> blocks <code>getUserMedia()</code>.</p>
+                  <div class="detection-controls-bar" style="margin-top:0;">
+                    <button type="button" class="btn btn-primary btn-sm" id="startMobileCamBtn">Open Mobile Camera</button>
+                    <button type="button" class="btn btn-outline-emerald btn-sm" id="switchMobileFacingBtn">Switch: Rear</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="stopMobileCamBtn">Stop</button>
+                    <button type="button" class="btn btn-outline-emerald btn-sm" id="detMobileAiBtn" disabled>AI Detection: OFF</button>
+                  </div>
                 </div>
 
+                <!-- CCTV / IP Camera -->
                 <div class="source-panel hidden" data-source-panel="cctv">
-                  <h4>CCTV / IP Camera Configuration</h4>
-                  <p>Browsers cannot open raw RTSP streams directly. Save your camera settings here for future Python/OpenCV/WebRTC bridge integration.</p>
+                  <h4>CCTV / IP Camera Connection</h4>
+                  <p>Browsers cannot play raw <code>rtsp://</code> streams directly. Use the Python/OpenCV backend proxy to connect RTSP or HTTP MJPEG cameras securely — <strong>credentials are redacted</strong> and never returned or logged in the frontend.</p>
                   <form id="cctvConfigForm" class="form-grid">
                     <div class="form-field">
                       <label for="cctvName">Camera Name</label>
@@ -327,42 +330,53 @@
                     <div class="form-field">
                       <label for="cctvProtocol">Protocol</label>
                       <select id="cctvProtocol" class="input-control">
-                        <option value="rtsp">RTSP</option>
-                        <option value="hls">HLS (.m3u8)</option>
-                        <option value="http">HTTP MJPEG</option>
+                        <option value="rtsp">RTSP (Backend Proxy)</option>
+                        <option value="http">HTTP MJPEG (Backend Proxy)</option>
                       </select>
                     </div>
                     <div class="form-field full">
                       <label for="cctvUrl">Stream URL</label>
-                      <input type="text" id="cctvUrl" class="input-control" placeholder="rtsp://192.168.1.50:554/stream1" />
+                      <input type="password" id="cctvUrl" class="input-control" autocomplete="off" placeholder="rtsp://user:pass@192.168.1.50:554/stream1" />
                     </div>
-                    <div class="form-field full" style="flex-direction:row;align-items:center;gap:12px;">
-                      <button type="submit" class="btn btn-primary btn-sm">Save Configuration</button>
-                      <span class="badge badge-danger">Not Connected</span>
+                    <div class="form-field full" style="flex-direction:row;align-items:center;flex-wrap:wrap;gap:10px;">
+                      <button type="submit" class="btn btn-primary btn-sm" id="cctvConnectBtn">Connect Stream</button>
+                      <button type="button" class="btn btn-secondary btn-sm" id="cctvDisconnectBtn" disabled>Disconnect</button>
+                      <button type="button" class="btn btn-outline-emerald btn-sm" id="cctvAiToggleBtn" disabled>AI Detection: OFF</button>
+                      <span class="badge badge-danger" id="cctvStatusBadge">Disconnected</span>
                     </div>
                   </form>
                   <p id="cctvConfigStatus" style="margin-top:10px;margin-bottom:0;font-size:0.78rem;"></p>
                 </div>
 
+                <!-- Upload Image -->
                 <div class="source-panel hidden" data-source-panel="image">
-                  <h4>Upload Image for Preview</h4>
-                  <p>Select a local JPG, PNG or WEBP image to inspect inside the detection viewport.</p>
-                  <input type="file" id="imageUploadInput" accept="image/*" hidden />
+                  <h4>Upload Image — Real YOLO Detection</h4>
+                  <p>Upload a JPG, PNG, BMP or WEBP image. Sends directly to <code>POST /api/detect/image</code> and renders real bounding boxes, labels, confidence scores, and counts.</p>
+                  <input type="file" id="imageUploadInput" accept="image/jpeg,image/png,image/webp,image/bmp" hidden />
                   <div class="dropzone" id="imageDropzone">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
                     <strong>Click to choose an image</strong>
-                    <span>PNG, JPG or WEBP — processed locally in your browser</span>
+                    <span>JPG, PNG, WEBP, or BMP (max 15 MB)</span>
+                  </div>
+                  <div class="detection-controls-bar">
+                    <button type="button" class="btn btn-primary btn-sm" id="runImageDetectBtn" disabled>Run YOLO Detection</button>
+                    <span id="imageUploadMeta" class="text-muted" style="font-size:0.76rem;">No image selected</span>
                   </div>
                 </div>
 
+                <!-- Upload Video -->
                 <div class="source-panel hidden" data-source-panel="video">
-                  <h4>Upload Video for Preview</h4>
-                  <p>Select a local MP4 or WEBM video file to preview playback inside the viewport.</p>
-                  <input type="file" id="videoUploadInput" accept="video/*" hidden />
+                  <h4>Upload Video — Frame-by-Frame AI Detection</h4>
+                  <p>Upload an MP4, WEBM or MOV video file. Frames are sent cleanly over WebSocket with single-frame backpressure so the backend is never overwhelmed.</p>
+                  <input type="file" id="videoUploadInput" accept="video/mp4,video/webm,video/quicktime,video/*" hidden />
                   <div class="dropzone" id="videoDropzone">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/></svg>
                     <strong>Click to choose a video</strong>
-                    <span>MP4 or WEBM — played locally in your browser</span>
+                    <span>MP4, WEBM, or MOV — played locally in your browser</span>
+                  </div>
+                  <div class="detection-controls-bar">
+                    <button type="button" class="btn btn-primary btn-sm" id="detVideoAiBtn" disabled>Start Video AI Detection</button>
+                    <span id="videoUploadMeta" class="text-muted" style="font-size:0.76rem;">No video selected</span>
                   </div>
                 </div>
               </div>
@@ -372,24 +386,25 @@
             <div style="display:flex;flex-direction:column;gap:18px;">
               <div class="card">
                 <div class="card-header">
-                  <h2 class="card-title">Preview Viewport</h2>
-                  <button type="button" class="btn btn-secondary btn-sm" id="toggleOverlayBtn">Toggle Demo Overlay</button>
+                  <h2 class="card-title">Detection Viewport</h2>
+                  <button type="button" class="btn btn-secondary btn-sm" id="clearDetViewportBtn">Reset Source</button>
                 </div>
 
                 <div class="feed-viewport" id="detFeedViewport">
-                  <img src="assets/street-feed.jpg" alt="Demo preview street" id="detDemoImg" class="feed-media" />
-                  <img alt="Uploaded preview" id="detPreviewImg" class="feed-media hidden" />
+                  <img src="assets/street-feed.jpg" alt="Optional demo scene" id="detDemoImg" class="feed-media hidden" />
+                  <img alt="Uploaded or CCTV frame" id="detPreviewImg" class="feed-media hidden" style="object-fit:contain;" />
                   <video id="detPreviewVideo" class="feed-media hidden" playsinline></video>
-                  <div class="feed-empty-state hidden" id="detEmptyState">
+                  <div class="feed-empty-state" id="detEmptyState">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
-                    <p id="detEmptyText">Select a camera source or upload a file.</p>
+                    <p id="detEmptyText">Choose a detection source on the left to start.</p>
                   </div>
-                  <div class="bbox-layer" id="detBboxLayer"></div>
-                  <div class="feed-badge-live is-demo" id="detLiveBadge">
+                  <canvas class="detection-canvas" id="detDetectionCanvas"></canvas>
+                  <div class="bbox-layer hidden" id="detBboxLayer"></div>
+                  <div class="feed-badge-live is-offline" id="detLiveBadge">
                     <span class="dot"></span>
-                    <span id="detLiveBadgeText">DEMO PREVIEW</span>
+                    <span id="detLiveBadgeText">IDLE</span>
                   </div>
-                  <div class="feed-badge-fps" id="detFpsValue">FPS: 29.8</div>
+                  <div class="feed-badge-fps" id="detFpsValue">FPS: --</div>
                   <div class="feed-status-pill">
                     <span class="dot"></span>
                     <span id="detStatusText">Ready — choose a source</span>
@@ -397,6 +412,16 @@
                   <button type="button" class="feed-fullscreen-btn" id="detFullscreenBtn" aria-label="Fullscreen preview">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
                   </button>
+                </div>
+
+                <!-- Real YOLO Detection Counts -->
+                <div class="ai-counts-strip">
+                  <span class="ai-count-pill"><span class="ai-count-dot" style="background:#00e676"></span>Total: <strong id="detCountTotal">0</strong></span>
+                  <span class="ai-count-pill"><span class="ai-count-dot" style="background:#ff4757"></span>People: <strong id="detCountHumans">0</strong></span>
+                  <span class="ai-count-pill"><span class="ai-count-dot" style="background:#00e676"></span>Vehicles: <strong id="detCountVehicles">0</strong></span>
+                  <span class="ai-count-pill"><span class="ai-count-dot" style="background:#ffb300"></span>Animals: <strong id="detCountAnimals">0</strong></span>
+                  <span class="ai-count-pill"><span class="ai-count-dot" style="background:#a855f7"></span>Objects: <strong id="detCountGeneral">0</strong></span>
+                  <span class="ai-count-pill" style="margin-left:auto;">Inference: <strong id="detInferenceMs">-- ms</strong></span>
                 </div>
               </div>
 
@@ -406,9 +431,9 @@
                 </div>
                 <div class="summary-list">
                   <div class="summary-row"><span>Detection Target</span><strong id="sumCategory">Multiple Objects</strong></div>
-                  <div class="summary-row"><span>Camera Source</span><strong id="sumSource">Laptop Webcam</strong></div>
+                  <div class="summary-row"><span>Active Source</span><strong id="sumSource">Laptop Webcam</strong></div>
                   <div class="summary-row"><span>Confidence Threshold</span><strong id="sumConfidence">65%</strong></div>
-                  <div class="summary-row"><span>AI Engine Status</span><strong style="color:#fbbf24;">Placeholder (YOLO Ready)</strong></div>
+                  <div class="summary-row"><span>AI Engine Status</span><strong id="sumEngineStatus">Checking...</strong></div>
                 </div>
               </div>
             </div>
