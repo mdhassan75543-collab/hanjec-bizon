@@ -11,6 +11,8 @@
     analyticsRange: 'today',
     dashboardSource: 'webcam',
     cameraStatus: 'idle',
+    aiActive: false,
+    backendOnline: false,
     selectedDeviceId: '',
     availableCameras: [],
     selectedCategory: 'multi',
@@ -292,9 +294,10 @@
         const resText = info.width && info.height ? ` (${info.width}×${info.height})` : '';
         setDashboardCameraUI('live', {
           badgeText: 'LIVE',
-          statusText: `${info.label}${resText} • No AI model active`,
+          statusText: `${info.label}${resText} • Click AI Detection to analyze`,
           fpsText: fpsLabel
         });
+        updateAiButtonUI();
         await refreshCameraDevices(state.selectedDeviceId);
         HB_UI.showToast(`Live camera started: ${info.label}`);
       },
@@ -316,11 +319,113 @@
     });
   }
 
+  function updateLiveCounts(counts = { humans: 0, vehicles: 0, animals: 0, general: 0 }, total = 0, inferenceMs = null) {
+    const set = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    };
+    set('liveCountTotal', total);
+    set('liveCountHumans', counts.humans ?? 0);
+    set('liveCountVehicles', counts.vehicles ?? 0);
+    set('liveCountAnimals', counts.animals ?? 0);
+    set('liveCountGeneral', counts.general ?? 0);
+    set('liveInferenceMs', inferenceMs !== null && inferenceMs !== undefined ? `${inferenceMs} ms` : '-- ms');
+  }
+
+  function updateAiButtonUI() {
+    const aiBtn = document.getElementById('dashAiToggleBtn');
+    if (!aiBtn) return;
+    aiBtn.disabled = state.cameraStatus !== 'live';
+    aiBtn.textContent = state.aiActive ? 'AI Detection: ON' : 'AI Detection: OFF';
+    aiBtn.classList.toggle('btn-primary', state.aiActive);
+    aiBtn.classList.toggle('btn-secondary', !state.aiActive);
+  }
+
+  async function refreshBackendStatus() {
+    const badge = document.getElementById('dashBackendBadge');
+    if (!badge || !window.HB_DETECTOR) return;
+    const info = await HB_DETECTOR.checkHealth();
+    state.backendOnline = info.online;
+    if (info.online) {
+      const eng = info.detection_engine === 'ready' ? 'YOLO Ready' : 'Backend Online';
+      badge.className = 'badge badge-emerald';
+      badge.textContent = eng;
+    } else {
+      badge.className = 'badge badge-danger';
+      badge.textContent = 'Backend Offline';
+    }
+  }
+
+  function startDashboardAiDetection() {
+    const video = document.getElementById('dashFeedVideo');
+    const canvas = document.getElementById('dashDetectionCanvas');
+    const statusLabel = document.getElementById('dashStatusText');
+    const badgeLabel = document.getElementById('dashLiveBadgeText');
+    if (state.cameraStatus !== 'live' || !window.HB_DETECTOR) return;
+
+    state.aiActive = true;
+    updateAiButtonUI();
+
+    HB_DETECTOR.start({
+      videoEl: video,
+      canvasEl: canvas,
+      conf: (state.settings.confidence || 35) / 100,
+      category: 'multi',
+      onStatus: (status, msg) => {
+        if (status === 'connected') {
+          state.backendOnline = true;
+          if (badgeLabel) badgeLabel.textContent = 'LIVE • AI';
+          if (statusLabel) statusLabel.textContent = 'Real-Time YOLO Detection Active';
+          refreshBackendStatus();
+        } else if (status === 'offline') {
+          state.aiActive = false;
+          state.backendOnline = false;
+          updateAiButtonUI();
+          updateLiveCounts();
+          if (state.cameraStatus === 'live') {
+            if (badgeLabel) badgeLabel.textContent = 'LIVE';
+            if (statusLabel) statusLabel.textContent = 'Webcam Live • AI Backend Offline';
+          }
+          refreshBackendStatus();
+        } else if (statusLabel) {
+          statusLabel.textContent = msg;
+        }
+      },
+      onResult: (payload) => {
+        updateLiveCounts(payload.counts, payload.total, payload.inference_ms);
+        const fpsEl = document.getElementById('dashFpsValue');
+        if (fpsEl && payload.inference_ms > 0) {
+          const eff = Math.min(60, 1000 / payload.inference_ms).toFixed(1);
+          fpsEl.textContent = `AI: ${eff} fps`;
+        }
+      },
+      onError: (msg) => {
+        HB_UI.showToast(msg, 'error');
+      }
+    });
+  }
+
+  function stopDashboardAiDetection() {
+    const canvas = document.getElementById('dashDetectionCanvas');
+    state.aiActive = false;
+    if (window.HB_DETECTOR) HB_DETECTOR.stop(canvas);
+    updateAiButtonUI();
+    updateLiveCounts();
+    if (state.cameraStatus === 'live') {
+      const badgeLabel = document.getElementById('dashLiveBadgeText');
+      const statusLabel = document.getElementById('dashStatusText');
+      if (badgeLabel) badgeLabel.textContent = 'LIVE';
+      if (statusLabel) statusLabel.textContent = 'Webcam Live • AI Detection Off';
+    }
+  }
+
   function stopDashboardCamera() {
+    stopDashboardAiDetection();
     const video = document.getElementById('dashFeedVideo');
     HB_CAMERA.stopStream(video);
     if (state.dashboardSource === 'demo') {
       setDashboardCameraUI('demo');
+      updateAiButtonUI();
       return;
     }
     setDashboardCameraUI('idle', {
@@ -329,6 +434,7 @@
       badgeText: 'CAMERA OFF',
       statusText: 'Camera stopped — tracks released'
     });
+    updateAiButtonUI();
     HB_UI.showToast('Camera stopped.');
   }
 
@@ -627,6 +733,13 @@
     document.getElementById('dashHeroStartBtn')?.addEventListener('click', () => startDashboardCamera());
     document.getElementById('dashStopCamBtn')?.addEventListener('click', stopDashboardCamera);
     document.getElementById('dashRestartCamBtn')?.addEventListener('click', restartDashboardCamera);
+    document.getElementById('dashAiToggleBtn')?.addEventListener('click', () => {
+      if (state.aiActive) {
+        stopDashboardAiDetection();
+      } else {
+        startDashboardAiDetection();
+      }
+    });
     document.getElementById('dashSwitchDemoBtn')?.addEventListener('click', () => {
       const sel = document.getElementById('dashSourceSelect');
       if (sel) sel.value = 'demo';
@@ -832,7 +945,9 @@
 
     renderDashboard();
     setDashboardCameraUI('idle');
+    updateAiButtonUI();
     refreshCameraDevices();
+    refreshBackendStatus();
     renderDetectionSelectors();
     syncDetectionUI();
     renderAnalyticsPage();

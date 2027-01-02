@@ -180,6 +180,7 @@
                 </div>
 
                 <div class="feed-scanline hidden" id="dashScanline"></div>
+                <canvas class="detection-canvas" id="dashDetectionCanvas"></canvas>
                 <div class="bbox-layer hidden" id="dashBboxLayer"></div>
 
                 <div class="feed-badge-live is-offline" id="dashLiveBadge">
@@ -205,13 +206,25 @@
                   <button type="button" class="btn btn-primary btn-sm" id="dashStartCamBtn">Start Camera</button>
                   <button type="button" class="btn btn-secondary btn-sm" id="dashStopCamBtn" disabled>Stop</button>
                   <button type="button" class="btn btn-outline-emerald btn-sm" id="dashRestartCamBtn">Restart</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="dashAiToggleBtn" disabled>AI Detection: OFF</button>
                 </div>
                 <div class="feed-device-wrap">
+                  <span class="badge badge-danger" id="dashBackendBadge">Backend: Checking</span>
                   <label for="dashCameraDeviceSelect" class="sr-only">Select webcam device</label>
                   <select id="dashCameraDeviceSelect" class="select-pill feed-device-select" aria-label="Switch available camera">
                     <option value="">Default Camera</option>
                   </select>
                 </div>
+              </div>
+
+              <!-- Live Real YOLO Counts (shown when AI Detection is active) -->
+              <div class="ai-counts-strip" id="dashLiveCounts">
+                <span class="ai-count-pill"><span class="ai-count-dot" style="background:#00e676"></span>Total: <strong id="liveCountTotal">0</strong></span>
+                <span class="ai-count-pill"><span class="ai-count-dot" style="background:#ff4757"></span>People: <strong id="liveCountHumans">0</strong></span>
+                <span class="ai-count-pill"><span class="ai-count-dot" style="background:#00e676"></span>Vehicles: <strong id="liveCountVehicles">0</strong></span>
+                <span class="ai-count-pill"><span class="ai-count-dot" style="background:#ffb300"></span>Animals: <strong id="liveCountAnimals">0</strong></span>
+                <span class="ai-count-pill"><span class="ai-count-dot" style="background:#a855f7"></span>Objects: <strong id="liveCountGeneral">0</strong></span>
+                <span class="ai-count-pill" style="margin-left:auto;">Inference: <strong id="liveInferenceMs">-- ms</strong></span>
               </div>
 
               <div class="feed-meta-note">
@@ -643,6 +656,7 @@
   <script src="js/components.js"></script>
   <script src="js/charts.js"></script>
   <script src="js/camera.js"></script>
+  <script src="js/detector-client.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

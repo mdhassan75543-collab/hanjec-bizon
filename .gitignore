@@ -1,0 +1,30 @@
+# Python virtual environments
+.venv/
+venv/
+backend/.venv/
+backend/venv/
+
+# Python cache & bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Model weights & local detection outputs
+backend/models/*.pt
+backend/models/*.onnx
+backend/models/*.engine
+*.pt
+*.onnx
+
+# Environment & secrets
+.env
+backend/.env
+*.local
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
