@@ -1,0 +1,639 @@
+/* ==========================================================================
+   HANJEC BIZON — Main Application Controller
+   ========================================================================== */
+
+(function () {
+  const STORAGE_KEY = 'hanjec_bizon_settings_v1';
+
+  const state = {
+    currentPage: 'dashboard',
+    dashboardRange: 'today',
+    analyticsRange: 'today',
+    dashboardSource: 'demo',
+    selectedCategory: 'multi',
+    selectedSource: 'webcam',
+    customLabels: '',
+    showDemoBoxes: true,
+    notifications: HB_DATA.notifications.map((n) => ({ ...n })),
+    settings: loadSettings()
+  };
+
+  function loadSettings() {
+    const defaults = {
+      confidence: 65,
+      fpsLimit: 30,
+      showOverlay: true,
+      soundAlerts: false,
+      autoSaveConfig: true,
+      privacyMask: true,
+      themeGlow: true
+    };
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? { ...defaults, ...JSON.parse(raw) } : defaults;
+    } catch {
+      return defaults;
+    }
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.settings));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Navigation & Mobile Sidebar
+     ------------------------------------------------------------------------ */
+  function navigateTo(page, opts = {}) {
+    state.currentPage = page;
+
+    document.querySelectorAll('.page-view').forEach((view) => {
+      view.classList.toggle('active', view.dataset.page === page);
+    });
+
+    document.querySelectorAll('.nav-item').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.nav === page);
+    });
+
+    if (page === 'detection') {
+      if (opts.category) state.selectedCategory = opts.category;
+      if (opts.source) state.selectedSource = opts.source;
+      syncDetectionUI();
+    }
+
+    if (page === 'analytics') {
+      renderAnalyticsPage();
+    }
+
+    closeMobileSidebar();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function openMobileSidebar() {
+    document.getElementById('sidebar')?.classList.add('open');
+    document.getElementById('sidebarBackdrop')?.classList.add('open');
+  }
+
+  function closeMobileSidebar() {
+    document.getElementById('sidebar')?.classList.remove('open');
+    document.getElementById('sidebarBackdrop')?.classList.remove('open');
+  }
+
+  /* ------------------------------------------------------------------------
+     Dashboard Initialization
+     ------------------------------------------------------------------------ */
+  function renderDashboard() {
+    // Stats
+    const stats = HB_DATA.statsByRange[state.dashboardRange];
+    HB_UI.renderStatsGrid(document.getElementById('dashboardStatsGrid'), stats);
+
+    // Bounding Boxes
+    HB_UI.renderBoundingBoxes(document.getElementById('dashBboxLayer'), HB_DATA.demoBoxes, {
+      showOverlay: state.dashboardSource === 'demo' && state.settings.showOverlay,
+      category: 'multi'
+    });
+
+    // Features Grid
+    const featuresEl = document.getElementById('featuresGrid');
+    if (featuresEl) {
+      featuresEl.innerHTML = HB_DATA.features
+        .map(
+          (f) => `
+          <button type="button" class="feature-tile" data-feature-page="${f.targetPage}" data-feature-cat="${f.category || ''}" data-feature-src="${f.source || ''}">
+            ${HB_ICONS[f.icon] || HB_ICONS.cube}
+            <span>${f.label.replace('\n', '<br>')}</span>
+          </button>`
+        )
+        .join('');
+
+      featuresEl.querySelectorAll('.feature-tile').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          navigateTo(btn.dataset.featurePage, {
+            category: btn.dataset.featureCat || undefined,
+            source: btn.dataset.featureSrc || undefined
+          });
+        });
+      });
+    }
+  }
+
+  function handleDashboardSourceChange(source) {
+    state.dashboardSource = source;
+    const img = document.getElementById('dashFeedImg');
+    const video = document.getElementById('dashFeedVideo');
+    const empty = document.getElementById('dashFeedEmpty');
+    const badge = document.getElementById('dashLiveBadge');
+    const badgeText = document.getElementById('dashLiveBadgeText');
+    const statusText = document.getElementById('dashStatusText');
+    const bboxLayer = document.getElementById('dashBboxLayer');
+
+    HB_CAMERA.stopStream();
+    video.classList.add('hidden');
+    img.classList.add('hidden');
+    empty.classList.add('hidden');
+
+    if (source === 'demo') {
+      img.classList.remove('hidden');
+      badge.classList.add('is-demo');
+      badgeText.textContent = 'DEMO FEED';
+      statusText.textContent = 'Demo Overlay Active...';
+      HB_UI.renderBoundingBoxes(bboxLayer, HB_DATA.demoBoxes, { showOverlay: state.settings.showOverlay });
+      return;
+    }
+
+    if (source === 'webcam') {
+      badge.classList.remove('is-demo');
+      badgeText.textContent = 'CONNECTING';
+      statusText.textContent = 'Requesting camera permission...';
+      bboxLayer.classList.add('hidden');
+
+      HB_CAMERA.startWebcam(video, {
+        facingMode: 'user',
+        onSuccess: () => {
+          video.classList.remove('hidden');
+          badgeText.textContent = 'LIVE';
+          statusText.textContent = 'Webcam Live (No AI model attached)';
+          HB_UI.showToast('Webcam connected successfully.');
+        },
+        onError: (msg) => {
+          empty.classList.remove('hidden');
+          document.getElementById('dashEmptyText').textContent = msg;
+          badge.classList.add('is-demo');
+          badgeText.textContent = 'OFFLINE';
+          statusText.textContent = 'Camera unavailable';
+          HB_UI.showToast(msg, 'error');
+        }
+      });
+      return;
+    }
+
+    // CCTV / Mobile shortcut redirects nicely to Detection config
+    navigateTo('detection', { source });
+    document.getElementById('dashSourceSelect').value = 'demo';
+    handleDashboardSourceChange('demo');
+  }
+
+  /* ------------------------------------------------------------------------
+     Detection Workspace Page
+     ------------------------------------------------------------------------ */
+  function renderDetectionSelectors() {
+    const catGrid = document.getElementById('detectionCategoryGrid');
+    const srcGrid = document.getElementById('cameraSourceGrid');
+
+    if (catGrid) {
+      catGrid.innerHTML = HB_DATA.detectionCategories
+        .map(
+          (cat) => `
+          <button type="button" class="option-card ${state.selectedCategory === cat.id ? 'active' : ''}" data-category="${cat.id}">
+            ${HB_ICONS[cat.icon]}
+            <strong>${cat.title}</strong>
+            <span>${cat.desc}</span>
+          </button>`
+        )
+        .join('');
+
+      catGrid.querySelectorAll('.option-card').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedCategory = btn.dataset.category;
+          syncDetectionUI();
+        });
+      });
+    }
+
+    if (srcGrid) {
+      srcGrid.innerHTML = HB_DATA.cameraSources
+        .map(
+          (src) => `
+          <button type="button" class="option-card ${state.selectedSource === src.id ? 'active' : ''}" data-source="${src.id}">
+            ${HB_ICONS[src.icon]}
+            <strong>${src.title}</strong>
+            <span>${src.desc}</span>
+          </button>`
+        )
+        .join('');
+
+      srcGrid.querySelectorAll('.option-card').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedSource = btn.dataset.source;
+          syncDetectionUI();
+        });
+      });
+    }
+  }
+
+  function syncDetectionUI() {
+    document.querySelectorAll('#detectionCategoryGrid .option-card').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.category === state.selectedCategory);
+    });
+    document.querySelectorAll('#cameraSourceGrid .option-card').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.source === state.selectedSource);
+    });
+
+    const customWrap = document.getElementById('customCategoryPanel');
+    if (customWrap) {
+      customWrap.classList.toggle('hidden', state.selectedCategory !== 'custom');
+    }
+
+    // Source panels
+    document.querySelectorAll('.source-panel').forEach((panel) => {
+      panel.classList.toggle('hidden', panel.dataset.sourcePanel !== state.selectedSource);
+    });
+
+    // Summary
+    const catObj = HB_DATA.detectionCategories.find((c) => c.id === state.selectedCategory);
+    const srcObj = HB_DATA.cameraSources.find((s) => s.id === state.selectedSource);
+    const sumCat = document.getElementById('sumCategory');
+    const sumSrc = document.getElementById('sumSource');
+    const sumConf = document.getElementById('sumConfidence');
+    if (sumCat) sumCat.textContent = catObj ? catObj.title : 'Multiple Objects';
+    if (sumSrc) sumSrc.textContent = srcObj ? srcObj.title : 'Laptop Webcam';
+    if (sumConf) sumConf.textContent = `${state.settings.confidence}%`;
+
+    // Update bounding box preview if demo overlay is visible
+    HB_UI.renderBoundingBoxes(document.getElementById('detBboxLayer'), HB_DATA.demoBoxes, {
+      showOverlay: state.showDemoBoxes && document.getElementById('detDemoImg')?.classList.contains('hidden') === false,
+      category: state.selectedCategory
+    });
+  }
+
+  function resetDetectionPreview() {
+    const video = document.getElementById('detPreviewVideo');
+    const img = document.getElementById('detPreviewImg');
+    const demoImg = document.getElementById('detDemoImg');
+    const empty = document.getElementById('detEmptyState');
+    const bbox = document.getElementById('detBboxLayer');
+
+    HB_CAMERA.stopStream();
+    HB_CAMERA.revokeObjectUrl();
+    video.classList.add('hidden');
+    video.removeAttribute('src');
+    video.srcObject = null;
+    video.controls = false;
+    img.classList.add('hidden');
+    demoImg.classList.add('hidden');
+    empty.classList.add('hidden');
+    bbox.classList.add('hidden');
+  }
+
+  /* ------------------------------------------------------------------------
+     Analytics Page
+     ------------------------------------------------------------------------ */
+  function renderAnalyticsPage() {
+    const stats = HB_DATA.statsByRange[state.analyticsRange];
+    const series = HB_DATA.analyticsSeries[state.analyticsRange];
+
+    const kpiEl = document.getElementById('analyticsKpiRow');
+    if (kpiEl && stats) {
+      kpiEl.innerHTML = `
+        <div class="stat-tile"><div class="stat-label">Total Detections (Sample)</div><div class="stat-value">${stats.objects.value}</div><div class="stat-trend">${stats.objects.trend}</div></div>
+        <div class="stat-tile"><div class="stat-label">Avg. Confidence (Sample)</div><div class="stat-value">${stats.avgConfidence}</div><div class="stat-trend">↑ +1.2%</div></div>
+        <div class="stat-tile"><div class="stat-label">Target Frame Latency</div><div class="stat-value">${stats.latency}</div><div class="stat-trend">30 FPS goal</div></div>
+        <div class="stat-tile"><div class="stat-label">Sample System Uptime</div><div class="stat-value">${stats.uptime}</div><div class="stat-trend">Healthy</div></div>
+      `;
+    }
+
+    HB_CHARTS.renderAreaChart(document.getElementById('trendChart'), series.labels, series.values);
+    HB_CHARTS.renderDonutChart(
+      document.getElementById('breakdownChart'),
+      document.getElementById('breakdownLegend'),
+      series.breakdown
+    );
+
+    const tbody = document.getElementById('recentEventsBody');
+    if (tbody) {
+      tbody.innerHTML = HB_DATA.recentEvents
+        .map(
+          (row) => `
+          <tr>
+            <td class="font-mono">${row.time}</td>
+            <td>${row.source}</td>
+            <td><strong>${row.object}</strong></td>
+            <td class="tabular-nums text-emerald">${row.conf}</td>
+            <td><span class="badge badge-sample">${row.status}</span></td>
+          </tr>`
+        )
+        .join('');
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Security & Settings Pages
+     ------------------------------------------------------------------------ */
+  function renderSecurityLogs() {
+    const body = document.getElementById('securityLogBody');
+    if (!body) return;
+    body.innerHTML = HB_DATA.securityLogs
+      .map(
+        (log) => `
+        <tr>
+          <td class="font-mono">${log.time}</td>
+          <td>${log.event}</td>
+          <td>${log.severity}</td>
+          <td><span class="badge ${log.status === 'Pending' ? 'badge-sample' : 'badge-emerald'}">${log.status}</span></td>
+        </tr>`
+      )
+      .join('');
+  }
+
+  function syncSettingsControls() {
+    const conf = document.getElementById('settingConfidence');
+    const confVal = document.getElementById('settingConfidenceVal');
+    const fps = document.getElementById('settingFps');
+    const overlay = document.getElementById('settingOverlay');
+    const sound = document.getElementById('settingSound');
+    const privacy = document.getElementById('settingPrivacy');
+
+    if (conf) conf.value = state.settings.confidence;
+    if (confVal) confVal.textContent = `${state.settings.confidence}%`;
+    if (fps) fps.value = String(state.settings.fpsLimit);
+    if (overlay) overlay.checked = state.settings.showOverlay;
+    if (sound) sound.checked = state.settings.soundAlerts;
+    if (privacy) privacy.checked = state.settings.privacyMask;
+  }
+
+  /* ------------------------------------------------------------------------
+     Event Wiring
+     ------------------------------------------------------------------------ */
+  function bindEvents() {
+    // Sidebar navigation
+    document.querySelectorAll('[data-nav]').forEach((btn) => {
+      btn.addEventListener('click', () => navigateTo(btn.dataset.nav));
+    });
+
+    document.getElementById('mobileMenuBtn')?.addEventListener('click', openMobileSidebar);
+    document.getElementById('sidebarCloseBtn')?.addEventListener('click', closeMobileSidebar);
+    document.getElementById('sidebarBackdrop')?.addEventListener('click', closeMobileSidebar);
+
+    // Search
+    const searchInput = document.getElementById('globalSearchInput');
+    const searchResults = document.getElementById('searchResults');
+    if (searchInput && searchResults) {
+      searchInput.addEventListener('input', () => {
+        const q = searchInput.value.trim().toLowerCase();
+        if (!q) {
+          searchResults.classList.remove('open');
+          searchResults.innerHTML = '';
+          return;
+        }
+        const matches = HB_DATA.searchIndex.filter(
+          (item) => item.title.toLowerCase().includes(q) || item.tag.toLowerCase().includes(q)
+        );
+        if (!matches.length) {
+          searchResults.innerHTML = `<div class="search-result-item"><span>No matching features</span></div>`;
+        } else {
+          searchResults.innerHTML = matches
+            .map(
+              (m) => `
+              <button type="button" class="search-result-item" data-page="${m.page}" data-src="${m.source || ''}" data-cat="${m.category || ''}">
+                <span>${m.title}</span>
+                <small>${m.tag}</small>
+              </button>`
+            )
+            .join('');
+          searchResults.querySelectorAll('.search-result-item').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              navigateTo(btn.dataset.page, {
+                source: btn.dataset.src || undefined,
+                category: btn.dataset.cat || undefined
+              });
+              searchInput.value = '';
+              searchResults.classList.remove('open');
+            });
+          });
+        }
+        searchResults.classList.add('open');
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.search-box')) searchResults.classList.remove('open');
+      });
+    }
+
+    // Notifications
+    const notifBtn = document.getElementById('notifBtn');
+    const notifPanel = document.getElementById('notifPanel');
+    notifBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      notifPanel?.classList.toggle('open');
+    });
+    document.getElementById('markAllReadBtn')?.addEventListener('click', () => {
+      state.notifications.forEach((n) => (n.unread = false));
+      HB_UI.renderNotifications(document.getElementById('notifList'), document.getElementById('notifBadge'), state.notifications);
+      HB_UI.showToast('All notifications marked as read.');
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.popover-wrapper')) notifPanel?.classList.remove('open');
+    });
+
+    // Dashboard controls
+    document.getElementById('dashRangeSelect')?.addEventListener('change', (e) => {
+      state.dashboardRange = e.target.value;
+      HB_UI.renderStatsGrid(document.getElementById('dashboardStatsGrid'), HB_DATA.statsByRange[state.dashboardRange]);
+    });
+
+    document.getElementById('dashSourceSelect')?.addEventListener('change', (e) => {
+      handleDashboardSourceChange(e.target.value);
+    });
+
+    document.getElementById('dashFullscreenBtn')?.addEventListener('click', () => {
+      HB_CAMERA.toggleFullscreen(document.getElementById('dashFeedViewport'));
+    });
+
+    // Detection page camera actions
+    document.getElementById('startWebcamBtn')?.addEventListener('click', () => {
+      resetDetectionPreview();
+      const video = document.getElementById('detPreviewVideo');
+      const status = document.getElementById('detStatusText');
+      const badge = document.getElementById('detLiveBadge');
+      status.textContent = 'Requesting laptop webcam...';
+      HB_CAMERA.startWebcam(video, {
+        facingMode: 'user',
+        onSuccess: () => {
+          video.classList.remove('hidden');
+          badge.classList.remove('is-demo');
+          document.getElementById('detLiveBadgeText').textContent = 'WEBCAM LIVE';
+          status.textContent = 'Live Webcam Preview (AI model not yet connected)';
+          HB_UI.showToast('Laptop webcam activated.');
+        },
+        onError: (msg) => {
+          document.getElementById('detEmptyState').classList.remove('hidden');
+          document.getElementById('detEmptyText').textContent = msg;
+          status.textContent = 'Permission denied or camera unavailable';
+          HB_UI.showToast(msg, 'error');
+        }
+      });
+    });
+
+    document.getElementById('startMobileCamBtn')?.addEventListener('click', () => {
+      resetDetectionPreview();
+      const video = document.getElementById('detPreviewVideo');
+      const status = document.getElementById('detStatusText');
+      const badge = document.getElementById('detLiveBadge');
+      status.textContent = 'Requesting mobile rear camera...';
+      HB_CAMERA.startWebcam(video, {
+        facingMode: 'environment',
+        onSuccess: () => {
+          video.classList.remove('hidden');
+          badge.classList.remove('is-demo');
+          document.getElementById('detLiveBadgeText').textContent = 'MOBILE LIVE';
+          status.textContent = 'Mobile Camera Preview (AI model not yet connected)';
+          HB_UI.showToast('Mobile camera activated.');
+        },
+        onError: (msg) => {
+          document.getElementById('detEmptyState').classList.remove('hidden');
+          document.getElementById('detEmptyText').textContent = msg;
+          status.textContent = 'Mobile camera unavailable';
+          HB_UI.showToast(msg, 'error');
+        }
+      });
+    });
+
+    document.getElementById('stopCameraBtn')?.addEventListener('click', () => {
+      resetDetectionPreview();
+      document.getElementById('detDemoImg').classList.remove('hidden');
+      document.getElementById('detLiveBadge').classList.add('is-demo');
+      document.getElementById('detLiveBadgeText').textContent = 'DEMO PREVIEW';
+      document.getElementById('detStatusText').textContent = 'Camera stopped — showing demo scene';
+      HB_UI.renderBoundingBoxes(document.getElementById('detBboxLayer'), HB_DATA.demoBoxes, {
+        showOverlay: state.showDemoBoxes,
+        category: state.selectedCategory
+      });
+      HB_UI.showToast('Camera stream stopped.');
+    });
+
+    document.getElementById('toggleOverlayBtn')?.addEventListener('click', () => {
+      state.showDemoBoxes = !state.showDemoBoxes;
+      syncDetectionUI();
+      HB_UI.showToast(state.showDemoBoxes ? 'Placeholder overlay enabled.' : 'Placeholder overlay hidden.');
+    });
+
+    document.getElementById('detFullscreenBtn')?.addEventListener('click', () => {
+      HB_CAMERA.toggleFullscreen(document.getElementById('detFeedViewport'));
+    });
+
+    // Image Upload
+    const imageInput = document.getElementById('imageUploadInput');
+    document.getElementById('imageDropzone')?.addEventListener('click', () => imageInput?.click());
+    imageInput?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      resetDetectionPreview();
+      const img = document.getElementById('detPreviewImg');
+      HB_CAMERA.previewImageFile(file, img, {
+        onReady: () => {
+          img.classList.remove('hidden');
+          document.getElementById('detLiveBadge').classList.add('is-demo');
+          document.getElementById('detLiveBadgeText').textContent = 'IMAGE PREVIEW';
+          document.getElementById('detStatusText').textContent = `Loaded: ${file.name} (Frontend preview)`;
+          HB_UI.showToast(`Image loaded: ${file.name}`);
+        }
+      });
+    });
+
+    // Video Upload
+    const videoInput = document.getElementById('videoUploadInput');
+    document.getElementById('videoDropzone')?.addEventListener('click', () => videoInput?.click());
+    videoInput?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      resetDetectionPreview();
+      const video = document.getElementById('detPreviewVideo');
+      HB_CAMERA.previewVideoFile(file, video, {
+        onReady: () => {
+          video.classList.remove('hidden');
+          document.getElementById('detLiveBadge').classList.add('is-demo');
+          document.getElementById('detLiveBadgeText').textContent = 'VIDEO PREVIEW';
+          document.getElementById('detStatusText').textContent = `Playing: ${file.name} (Frontend preview)`;
+          HB_UI.showToast(`Video loaded: ${file.name}`);
+        }
+      });
+    });
+
+    // CCTV Form
+    document.getElementById('cctvConfigForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('cctvName').value.trim() || 'CCTV Camera';
+      const url = document.getElementById('cctvUrl').value.trim();
+      const statusEl = document.getElementById('cctvConfigStatus');
+      if (!url) {
+        HB_UI.showToast('Please enter a valid RTSP or stream URL.', 'error');
+        return;
+      }
+      statusEl.innerHTML = `<span class="badge badge-sample">Saved locally</span> Config stored for <strong>${name}</strong>. No backend stream bridge is connected yet — integrate OpenCV/FFmpeg/WebRTC to view RTSP live in browser.`;
+      HB_UI.showToast(`Saved config for ${name} (not yet connected).`);
+    });
+
+    // Analytics Filter
+    document.getElementById('analyticsRangeSelect')?.addEventListener('change', (e) => {
+      state.analyticsRange = e.target.value;
+      renderAnalyticsPage();
+    });
+
+    // Settings
+    document.getElementById('settingConfidence')?.addEventListener('input', (e) => {
+      state.settings.confidence = Number(e.target.value);
+      document.getElementById('settingConfidenceVal').textContent = `${state.settings.confidence}%`;
+    });
+    document.getElementById('saveSettingsBtn')?.addEventListener('click', () => {
+      state.settings.fpsLimit = Number(document.getElementById('settingFps').value);
+      state.settings.showOverlay = document.getElementById('settingOverlay').checked;
+      state.settings.soundAlerts = document.getElementById('settingSound').checked;
+      state.settings.privacyMask = document.getElementById('settingPrivacy').checked;
+      saveSettings();
+      renderDashboard();
+      syncDetectionUI();
+      HB_UI.showToast('Preferences saved locally.');
+    });
+    document.getElementById('resetSettingsBtn')?.addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_KEY);
+      state.settings = loadSettings();
+      syncSettingsControls();
+      renderDashboard();
+      HB_UI.showToast('Settings reset to defaults.');
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     Simulated Live FPS Readout (Cosmetic prototype indicator)
+     ------------------------------------------------------------------------ */
+  function startFpsTicker() {
+    setInterval(() => {
+      const target = state.settings.fpsLimit || 30;
+      const jitter = (Math.random() * 1.4 - 0.7);
+      const val = Math.max(10, Math.min(target, target - 0.2 + jitter)).toFixed(1);
+      const dashFps = document.getElementById('dashFpsValue');
+      const detFps = document.getElementById('detFpsValue');
+      if (dashFps) dashFps.textContent = `FPS: ${val}`;
+      if (detFps) detFps.textContent = `FPS: ${val}`;
+    }, 1800);
+  }
+
+  /* ------------------------------------------------------------------------
+     Boot
+     ------------------------------------------------------------------------ */
+  document.addEventListener('DOMContentLoaded', () => {
+    // Inject brand logo & AI brain SVGs
+    const logoSlot = document.getElementById('brandLogoSlot');
+    const brainSlot = document.getElementById('aiBrainSlot');
+    if (logoSlot) logoSlot.innerHTML = HB_ICONS.eagleLogo;
+    if (brainSlot) brainSlot.innerHTML = HB_ICONS.aiBrain;
+
+    HB_UI.renderNotifications(
+      document.getElementById('notifList'),
+      document.getElementById('notifBadge'),
+      state.notifications
+    );
+
+    renderDashboard();
+    renderDetectionSelectors();
+    syncDetectionUI();
+    renderAnalyticsPage();
+    renderSecurityLogs();
+    syncSettingsControls();
+    bindEvents();
+    startFpsTicker();
+  });
+})();

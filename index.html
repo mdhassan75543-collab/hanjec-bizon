@@ -1,22 +1,630 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HANJEC BIZON</title>
-  <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HANJEC BIZON — AI Visual Intelligence & Detection Platform</title>
+  <meta name="description" content="HANJEC BIZON is an AI-powered visual intelligence and detection platform. See Everything. Detect Smarter." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/variables.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/pages.css" />
 </head>
 <body>
-  <header>
-    <div class="nav">
-      <a href="#" id="name">HANJEC-BIZON</a>
-      <a href="#">HOME</a>
-      <a href="#">CCTV</a>
-      <a href="#">CAMERA</a>
-      <a href="#">USES</a>
-      <a href="#">HELP</a>
+  <div class="app-shell">
+    <!-- Mobile Sidebar Backdrop -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <button type="button" class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="Close navigation menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+
+      <a href="#dashboard" class="brand" data-nav="dashboard">
+        <div class="brand-mark" id="brandLogoSlot"></div>
+        <div class="brand-wordmark">HANJEC<span>BIZON</span></div>
+      </a>
+
+      <nav class="sidebar-nav">
+        <button type="button" class="nav-item active" data-nav="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10.5 9-7.5 9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M10 21v-6h4v6"/></svg>
+          <span>Dashboard</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="detection">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 10 5-3v10l-5-3"/><rect x="2" y="6" width="14" height="12" rx="2"/><circle cx="8" cy="12" r="2"/></svg>
+          <span>Detection</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="analytics">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16v-4"/><path d="M12 16V8"/><path d="M17 16v-6"/></svg>
+          <span>Analytics</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="security">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          <span>Security</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="about">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          <span>About</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="ai-promo-card">
+          <div class="ai-promo-icon" id="aiBrainSlot"></div>
+          <h4>Powered by AI</h4>
+          <p>Smarter Vision.<br />A Safer Tomorrow.</p>
+          <button type="button" class="btn btn-outline-emerald btn-sm" data-nav="about">
+            Learn More
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </button>
+        </div>
+        <p class="sidebar-copyright">© 2027 HANJEC BIZON</p>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-wrapper">
+      <!-- Top Navigation -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="search" id="globalSearchInput" class="search-input" placeholder="Search features..." autocomplete="off" aria-label="Search features" />
+            <div class="search-results" id="searchResults" role="listbox"></div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="status-live" title="Frontend prototype ready">
+            <span class="status-dot"></span>
+            <span class="label-text">Live</span>
+          </div>
+
+          <span class="topbar-divider"></span>
+
+          <div class="popover-wrapper">
+            <button type="button" class="icon-btn" id="notifBtn" aria-label="Notifications">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+              <span class="notif-badge" id="notifBadge">3</span>
+            </button>
+            <div class="notifications-panel" id="notifPanel">
+              <div class="notif-header">
+                <span>Notifications</span>
+                <button type="button" class="text-emerald" id="markAllReadBtn" style="font-size:0.75rem;font-weight:600;">Mark all read</button>
+              </div>
+              <div class="notif-list" id="notifList"></div>
+            </div>
+          </div>
+
+          <span class="topbar-divider"></span>
+
+          <button type="button" class="profile-btn" data-nav="settings" aria-label="User profile settings">
+            <span class="profile-avatar">HS</span>
+            <span class="profile-meta">
+              <span class="profile-name">Hassan Shaikh</span>
+              <span class="profile-role">Admin</span>
+            </span>
+            <svg class="profile-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content Views -->
+      <main class="main-content">
+        <!-- ===================== PAGE: DASHBOARD ===================== -->
+        <section class="page-view active" data-page="dashboard" aria-label="Dashboard">
+          <!-- Hero Section -->
+          <section class="hero-banner">
+            <img src="assets/hero-camera.jpg" alt="HANJEC BIZON futuristic AI visual detection camera" class="hero-bg" />
+            <div class="hero-overlay"></div>
+            <div class="hero-content">
+              <p class="hero-eyebrow">AI-POWERED VISUAL INTELLIGENCE</p>
+              <h1 class="hero-title">HANJEC <span class="accent">BIZON</span></h1>
+              <p class="hero-tagline">See Everything. Detect Smarter.</p>
+              <p class="hero-desc">Real-time object detection, vehicle recognition, animal detection and intelligent camera monitoring — designed for webcams, mobile cameras and CCTV systems.</p>
+              <div class="hero-actions">
+                <button type="button" class="btn btn-primary" data-nav="detection">
+                  Start Detection
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                </button>
+                <button type="button" class="btn btn-secondary" data-nav="analytics">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16v-4"/><path d="M12 16V8"/><path d="M17 16v-6"/></svg>
+                  View Analytics
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Main Split Grid -->
+          <div class="dashboard-grid" style="margin-top:18px;">
+            <!-- Live Detection Feed -->
+            <article class="card feed-card">
+              <div class="card-header">
+                <h2 class="card-title">
+                  <span class="status-dot"></span>
+                  Live Detection Feed
+                </h2>
+                <div class="feed-header-controls">
+                  <select id="dashSourceSelect" class="select-pill" aria-label="Select camera source">
+                    <option value="demo">Demo Street Feed</option>
+                    <option value="webcam">Webcam</option>
+                    <option value="mobile">Mobile Camera</option>
+                    <option value="cctv">CCTV / IP Config</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="feed-viewport" id="dashFeedViewport">
+                <img src="assets/street-feed.jpg" alt="Demo city street scene with sample detection bounding boxes" id="dashFeedImg" class="feed-media" />
+                <video id="dashFeedVideo" class="feed-media hidden" autoplay playsinline muted></video>
+                <div class="feed-empty-state hidden" id="dashFeedEmpty">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="10" r="8"/><circle cx="12" cy="10" r="3"/><path d="M7 22h10"/><path d="M12 18v4"/></svg>
+                  <p id="dashEmptyText">Camera stream unavailable.</p>
+                  <button type="button" class="btn btn-outline-emerald btn-sm" onclick="document.getElementById('dashSourceSelect').value='demo';document.getElementById('dashSourceSelect').dispatchEvent(new Event('change'));">Back to Demo Feed</button>
+                </div>
+
+                <div class="feed-scanline"></div>
+                <div class="bbox-layer" id="dashBboxLayer"></div>
+
+                <div class="feed-badge-live is-demo" id="dashLiveBadge">
+                  <span class="dot"></span>
+                  <span id="dashLiveBadgeText">DEMO FEED</span>
+                </div>
+
+                <div class="feed-badge-fps" id="dashFpsValue">FPS: 29.8</div>
+
+                <div class="feed-status-pill">
+                  <span class="dot"></span>
+                  <span id="dashStatusText">Demo Overlay Active...</span>
+                </div>
+
+                <button type="button" class="feed-fullscreen-btn" id="dashFullscreenBtn" title="Toggle fullscreen preview" aria-label="Toggle fullscreen preview">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+                </button>
+              </div>
+
+              <div class="feed-meta-note">
+                <span>Frontend prototype: placeholder bounding boxes shown on sample scene. Real AI inference requires Python / OpenCV / YOLO backend.</span>
+                <span class="badge badge-sample">Sample Data</span>
+              </div>
+            </article>
+
+            <!-- Right Stacked Column -->
+            <div class="dashboard-right-col">
+              <!-- Detection Stats -->
+              <article class="card">
+                <div class="card-header">
+                  <h2 class="card-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16v-4"/><path d="M12 16V8"/><path d="M17 16v-6"/></svg>
+                    Detection Stats
+                  </h2>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="badge badge-sample">Sample Data</span>
+                    <select id="dashRangeSelect" class="select-pill" aria-label="Filter detection stats by date">
+                      <option value="today">Today</option>
+                      <option value="week">Last 7 Days</option>
+                      <option value="month">Last 30 Days</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="stats-grid" id="dashboardStatsGrid"></div>
+              </article>
+
+              <!-- Supported Features -->
+              <article class="card" style="flex:1;">
+                <div class="card-header">
+                  <h2 class="card-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                    Supported Features
+                  </h2>
+                </div>
+                <div class="features-grid" id="featuresGrid"></div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== PAGE: DETECTION ===================== -->
+        <section class="page-view" data-page="detection" aria-label="Detection Workspace">
+          <div class="page-header">
+            <div>
+              <h1>Detection Workspace</h1>
+              <p>Choose what to detect and configure your preferred camera or media source.</p>
+            </div>
+            <span class="badge badge-sample">Frontend Prototype • Model Pending</span>
+          </div>
+
+          <div class="prototype-notice">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+            <div><strong>Heads up:</strong> Browser webcam, mobile camera, image upload and video upload previews work locally right now. Real AI object detection is <strong>not yet active</strong> until a Python/OpenCV/YOLO inference server is connected.</div>
+          </div>
+
+          <div class="detection-layout">
+            <!-- Left: Selectors & Source Config -->
+            <div class="card">
+              <div class="selector-section">
+                <h2 class="selector-title">1. What do you want to detect?</h2>
+                <div class="option-grid" id="detectionCategoryGrid"></div>
+                <div class="source-panel hidden" id="customCategoryPanel">
+                  <h4>Custom Detection Labels</h4>
+                  <p>Specify comma-separated object classes to pass to a future YOLO model.</p>
+                  <input type="text" class="input-control" placeholder="e.g., helmet, vest, forklift, package" />
+                </div>
+              </div>
+
+              <div class="selector-section" style="margin-bottom:0;">
+                <h2 class="selector-title">2. Which camera source do you want to use?</h2>
+                <div class="option-grid" id="cameraSourceGrid"></div>
+
+                <!-- Source Panels -->
+                <div class="source-panel" data-source-panel="webcam">
+                  <h4>Laptop Webcam Preview</h4>
+                  <p>Requests local camera permission using <code>navigator.mediaDevices.getUserMedia()</code>. No video leaves your device.</p>
+                  <div class="detection-controls-bar" style="margin-top:0;">
+                    <button type="button" class="btn btn-primary btn-sm" id="startWebcamBtn">Enable Webcam</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="stopCameraBtn">Stop & Show Demo</button>
+                  </div>
+                </div>
+
+                <div class="source-panel hidden" data-source-panel="mobile">
+                  <h4>Mobile Camera Preview</h4>
+                  <p>Requests the rear-facing camera (<code>facingMode: "environment"</code>) on supported mobile browsers.</p>
+                  <button type="button" class="btn btn-primary btn-sm" id="startMobileCamBtn">Open Mobile Camera</button>
+                </div>
+
+                <div class="source-panel hidden" data-source-panel="cctv">
+                  <h4>CCTV / IP Camera Configuration</h4>
+                  <p>Browsers cannot open raw RTSP streams directly. Save your camera settings here for future Python/OpenCV/WebRTC bridge integration.</p>
+                  <form id="cctvConfigForm" class="form-grid">
+                    <div class="form-field">
+                      <label for="cctvName">Camera Name</label>
+                      <input type="text" id="cctvName" class="input-control" placeholder="Main Gate Camera" />
+                    </div>
+                    <div class="form-field">
+                      <label for="cctvProtocol">Protocol</label>
+                      <select id="cctvProtocol" class="input-control">
+                        <option value="rtsp">RTSP</option>
+                        <option value="hls">HLS (.m3u8)</option>
+                        <option value="http">HTTP MJPEG</option>
+                      </select>
+                    </div>
+                    <div class="form-field full">
+                      <label for="cctvUrl">Stream URL</label>
+                      <input type="text" id="cctvUrl" class="input-control" placeholder="rtsp://192.168.1.50:554/stream1" />
+                    </div>
+                    <div class="form-field full" style="flex-direction:row;align-items:center;gap:12px;">
+                      <button type="submit" class="btn btn-primary btn-sm">Save Configuration</button>
+                      <span class="badge badge-danger">Not Connected</span>
+                    </div>
+                  </form>
+                  <p id="cctvConfigStatus" style="margin-top:10px;margin-bottom:0;font-size:0.78rem;"></p>
+                </div>
+
+                <div class="source-panel hidden" data-source-panel="image">
+                  <h4>Upload Image for Preview</h4>
+                  <p>Select a local JPG, PNG or WEBP image to inspect inside the detection viewport.</p>
+                  <input type="file" id="imageUploadInput" accept="image/*" hidden />
+                  <div class="dropzone" id="imageDropzone">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                    <strong>Click to choose an image</strong>
+                    <span>PNG, JPG or WEBP — processed locally in your browser</span>
+                  </div>
+                </div>
+
+                <div class="source-panel hidden" data-source-panel="video">
+                  <h4>Upload Video for Preview</h4>
+                  <p>Select a local MP4 or WEBM video file to preview playback inside the viewport.</p>
+                  <input type="file" id="videoUploadInput" accept="video/*" hidden />
+                  <div class="dropzone" id="videoDropzone">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/></svg>
+                    <strong>Click to choose a video</strong>
+                    <span>MP4 or WEBM — played locally in your browser</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Live Preview & Summary -->
+            <div style="display:flex;flex-direction:column;gap:18px;">
+              <div class="card">
+                <div class="card-header">
+                  <h2 class="card-title">Preview Viewport</h2>
+                  <button type="button" class="btn btn-secondary btn-sm" id="toggleOverlayBtn">Toggle Demo Overlay</button>
+                </div>
+
+                <div class="feed-viewport" id="detFeedViewport">
+                  <img src="assets/street-feed.jpg" alt="Demo preview street" id="detDemoImg" class="feed-media" />
+                  <img alt="Uploaded preview" id="detPreviewImg" class="feed-media hidden" />
+                  <video id="detPreviewVideo" class="feed-media hidden" playsinline></video>
+                  <div class="feed-empty-state hidden" id="detEmptyState">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+                    <p id="detEmptyText">Select a camera source or upload a file.</p>
+                  </div>
+                  <div class="bbox-layer" id="detBboxLayer"></div>
+                  <div class="feed-badge-live is-demo" id="detLiveBadge">
+                    <span class="dot"></span>
+                    <span id="detLiveBadgeText">DEMO PREVIEW</span>
+                  </div>
+                  <div class="feed-badge-fps" id="detFpsValue">FPS: 29.8</div>
+                  <div class="feed-status-pill">
+                    <span class="dot"></span>
+                    <span id="detStatusText">Ready — choose a source</span>
+                  </div>
+                  <button type="button" class="feed-fullscreen-btn" id="detFullscreenBtn" aria-label="Fullscreen preview">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h2 class="card-title">Session Configuration</h2>
+                </div>
+                <div class="summary-list">
+                  <div class="summary-row"><span>Detection Target</span><strong id="sumCategory">Multiple Objects</strong></div>
+                  <div class="summary-row"><span>Camera Source</span><strong id="sumSource">Laptop Webcam</strong></div>
+                  <div class="summary-row"><span>Confidence Threshold</span><strong id="sumConfidence">65%</strong></div>
+                  <div class="summary-row"><span>AI Engine Status</span><strong style="color:#fbbf24;">Placeholder (YOLO Ready)</strong></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== PAGE: ANALYTICS ===================== -->
+        <section class="page-view" data-page="analytics" aria-label="Analytics">
+          <div class="page-header">
+            <div>
+              <h1>Analytics & Insights</h1>
+              <p>Interactive sample visualisations demonstrating detection trends and category breakdown.</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span class="badge badge-sample">Sample Data</span>
+              <select id="analyticsRangeSelect" class="select-pill" aria-label="Analytics date range">
+                <option value="today">Today</option>
+                <option value="week">Last 7 Days</option>
+                <option value="month">Last 30 Days</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="kpi-row" id="analyticsKpiRow"></div>
+
+          <div class="charts-grid">
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Detection Volume Trend</h2>
+                <span class="badge badge-sample">Demo Series</span>
+              </div>
+              <div class="chart-container" id="trendChart"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Object Breakdown</h2>
+              </div>
+              <div id="breakdownChart"></div>
+              <div class="legend-list" id="breakdownLegend"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Recent Detection Log</h2>
+              <span class="badge badge-sample">Placeholder Rows</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Timestamp</th><th>Source</th><th>Detected Object</th><th>Confidence</th><th>Status</th></tr>
+                </thead>
+                <tbody id="recentEventsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== PAGE: SECURITY ===================== -->
+        <section class="page-view" data-page="security" aria-label="Security">
+          <div class="page-header">
+            <div>
+              <h1>Security & Privacy Center</h1>
+              <p>Monitor camera permissions, local-first safeguards and stream access policies.</p>
+            </div>
+            <span class="badge badge-emerald">Local Mode Active</span>
+          </div>
+
+          <div class="two-col-grid">
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Protection Status</h2>
+              </div>
+              <div class="summary-list">
+                <div class="summary-row"><span>Camera Access</span><strong>Explicit Browser Prompt</strong></div>
+                <div class="summary-row"><span>Uploaded Media</span><strong>Processed Locally Only</strong></div>
+                <div class="summary-row"><span>External Stream Gateway</span><strong style="color:#fbbf24;">Not Configured</strong></div>
+                <div class="summary-row"><span>Encrypted Transport</span><strong>HTTPS / Localhost Ready</strong></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Access Controls</h2>
+              </div>
+              <div class="toggle-row">
+                <div class="toggle-info"><strong>Require Camera Confirmation</strong><span>Ask before activating webcam or mobile camera.</span></div>
+                <label class="switch"><input type="checkbox" checked /><span class="slider"></span></label>
+              </div>
+              <div class="toggle-row">
+                <div class="toggle-info"><strong>Local Audit Logging</strong><span>Keep browser-side event history for demo review.</span></div>
+                <label class="switch"><input type="checkbox" checked /><span class="slider"></span></label>
+              </div>
+              <div class="toggle-row">
+                <div class="toggle-info"><strong>Redact RTSP Credentials</strong><span>Hide stream passwords from UI exports.</span></div>
+                <label class="switch"><input type="checkbox" checked /><span class="slider"></span></label>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">System Audit Log</h2>
+              <span class="badge badge-sample">Sample Entries</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Time</th><th>Event</th><th>Severity</th><th>Status</th></tr>
+                </thead>
+                <tbody id="securityLogBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== PAGE: SETTINGS ===================== -->
+        <section class="page-view" data-page="settings" aria-label="Settings">
+          <div class="page-header">
+            <div>
+              <h1>Platform Settings</h1>
+              <p>Preferences are persisted locally in your browser via <code>localStorage</code>.</p>
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Detection Defaults</h2>
+              </div>
+              <div class="form-field" style="margin-bottom:16px;">
+                <label for="settingConfidence">Confidence Threshold: <span class="text-emerald" id="settingConfidenceVal">65%</span></label>
+                <div class="range-row">
+                  <input type="range" id="settingConfidence" min="25" max="95" value="65" />
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="settingFps">Target FPS Limit</label>
+                <select id="settingFps" class="input-control">
+                  <option value="15">15 FPS (Battery Saver)</option>
+                  <option value="24">24 FPS (Balanced)</option>
+                  <option value="30" selected>30 FPS (Standard)</option>
+                  <option value="60">60 FPS (High Speed)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Interface & Alerts</h2>
+              </div>
+              <div class="toggle-row">
+                <div class="toggle-info"><strong>Show Demo Bounding Boxes</strong><span>Display placeholder overlays on sample feed.</span></div>
+                <label class="switch"><input type="checkbox" id="settingOverlay" checked /><span class="slider"></span></label>
+              </div>
+              <div class="toggle-row">
+                <div class="toggle-info"><strong>Sound Alerts</strong><span>Reserved for future real-time trigger events.</span></div>
+                <label class="switch"><input type="checkbox" id="settingSound" /><span class="slider"></span></label>
+              </div>
+              <div class="toggle-row">
+                <div class="toggle-info"><strong>Privacy Blur Mask</strong><span>Prepare region masking for sensitive camera zones.</span></div>
+                <label class="switch"><input type="checkbox" id="settingPrivacy" checked /><span class="slider"></span></label>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" id="saveSettingsBtn">Save Preferences</button>
+            <button type="button" class="btn btn-secondary" id="resetSettingsBtn">Reset Defaults</button>
+          </div>
+        </section>
+
+        <!-- ===================== PAGE: ABOUT ===================== -->
+        <section class="page-view" data-page="about" aria-label="About HANJEC BIZON">
+          <div class="page-header">
+            <div>
+              <h1>About HANJEC BIZON</h1>
+              <p>AI-Powered Visual Intelligence & Detection Platform — See Everything. Detect Smarter.</p>
+            </div>
+            <span class="badge badge-emerald">v1.0 Frontend Prototype</span>
+          </div>
+
+          <div class="card" style="margin-bottom:18px;">
+            <h2 class="card-title" style="margin-bottom:10px;">Vision & Architecture</h2>
+            <p class="text-secondary" style="font-size:0.9rem;max-width:780px;line-height:1.65;">
+              HANJEC BIZON is designed as a modular computer-vision control platform. This initial frontend release focuses on a premium operator interface, responsive navigation, browser webcam integration, local image/video upload previews, and clear sample analytics — cleanly separated so a real backend powered by <strong>Python, OpenCV, and YOLO</strong> can plug in without rewriting the UI.
+            </p>
+          </div>
+
+          <div class="roadmap-grid">
+            <article class="roadmap-card">
+              <span class="badge badge-emerald">Phase 1 • Complete</span>
+              <h4>Frontend Platform</h4>
+              <p>Responsive dark dashboard, camera source selectors, webcam permissions, local uploads, demo overlays, and analytics UI.</p>
+            </article>
+            <article class="roadmap-card">
+              <span class="badge badge-info">Phase 2 • Next</span>
+              <h4>Python + OpenCV + YOLO</h4>
+              <p>Connect WebSocket/REST inference endpoints to stream real bounding boxes, object counts, and confidence scores.</p>
+            </article>
+            <article class="roadmap-card">
+              <span class="badge badge-sample">Phase 3 • Planned</span>
+              <h4>CCTV / RTSP Gateway</h4>
+              <p>Add FFmpeg/WebRTC transcoding for live IP camera feeds, multi-zone alerts, and persistent database logs.</p>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <!-- Bottom Feature Strip -->
+      <footer class="bottom-strip">
+        <div class="strip-features">
+          <div class="strip-feature">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span><strong>Smart Security</strong>&amp; Surveillance</span>
+          </div>
+          <div class="strip-feature">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span><strong>Real-Time</strong>Performance</span>
+          </div>
+          <div class="strip-feature">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+            <span><strong>Multi-Camera</strong>Support</span>
+          </div>
+          <div class="strip-feature">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
+            <span><strong>Powered by</strong>AI &amp; ML</span>
+          </div>
+        </div>
+        <button type="button" class="strip-cta" data-nav="detection">
+          Next-Gen AI for a Smarter World
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </button>
+      </footer>
     </div>
-    <p class="para">AI-powered visual intelligence platform for real-time object detection, vehicle recognition, animal detection, and camera-based monitoring using webcams, mobile cameras, and CCTV systems.</p>
-  </header>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <!-- Modular Scripts -->
+  <script src="js/icons.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/components.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/camera.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>
