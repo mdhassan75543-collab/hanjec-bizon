@@ -154,41 +154,44 @@
             <article class="card feed-card">
               <div class="card-header">
                 <h2 class="card-title">
-                  <span class="status-dot"></span>
+                  <span class="status-dot" id="dashHeaderDot"></span>
                   Live Detection Feed
                 </h2>
                 <div class="feed-header-controls">
-                  <select id="dashSourceSelect" class="select-pill" aria-label="Select camera source">
-                    <option value="demo">Demo Street Feed</option>
-                    <option value="webcam">Webcam</option>
-                    <option value="mobile">Mobile Camera</option>
-                    <option value="cctv">CCTV / IP Config</option>
+                  <select id="dashSourceSelect" class="select-pill" aria-label="Select feed mode">
+                    <option value="webcam" selected>Live Webcam</option>
+                    <option value="demo">Demo Footage (Optional)</option>
                   </select>
                 </div>
               </div>
 
               <div class="feed-viewport" id="dashFeedViewport">
-                <img src="assets/street-feed.jpg" alt="Demo city street scene with sample detection bounding boxes" id="dashFeedImg" class="feed-media" />
+                <img src="assets/street-feed.jpg" alt="Optional demo street footage" id="dashFeedImg" class="feed-media hidden" />
                 <video id="dashFeedVideo" class="feed-media hidden" autoplay playsinline muted></video>
-                <div class="feed-empty-state hidden" id="dashFeedEmpty">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="10" r="8"/><circle cx="12" cy="10" r="3"/><path d="M7 22h10"/><path d="M12 18v4"/></svg>
-                  <p id="dashEmptyText">Camera stream unavailable.</p>
-                  <button type="button" class="btn btn-outline-emerald btn-sm" onclick="document.getElementById('dashSourceSelect').value='demo';document.getElementById('dashSourceSelect').dispatchEvent(new Event('change'));">Back to Demo Feed</button>
+                <div class="feed-empty-state" id="dashFeedEmpty">
+                  <div class="feed-spinner hidden" id="dashStateSpinner" aria-hidden="true"></div>
+                  <svg id="dashStateIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="8"/><circle cx="12" cy="10" r="3"/><path d="M7 22h10"/><path d="M12 18v4"/></svg>
+                  <p class="feed-state-title" id="dashEmptyTitle">Webcam Ready</p>
+                  <p class="feed-state-detail" id="dashEmptyText">Click Start Camera to enable your live webcam preview directly inside this feed.</p>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px;">
+                    <button type="button" class="btn btn-primary btn-sm" id="dashHeroStartBtn">Start Camera</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="dashSwitchDemoBtn">View Demo Footage</button>
+                  </div>
                 </div>
 
-                <div class="feed-scanline"></div>
-                <div class="bbox-layer" id="dashBboxLayer"></div>
+                <div class="feed-scanline hidden" id="dashScanline"></div>
+                <div class="bbox-layer hidden" id="dashBboxLayer"></div>
 
-                <div class="feed-badge-live is-demo" id="dashLiveBadge">
+                <div class="feed-badge-live is-offline" id="dashLiveBadge">
                   <span class="dot"></span>
-                  <span id="dashLiveBadgeText">DEMO FEED</span>
+                  <span id="dashLiveBadgeText">CAMERA OFF</span>
                 </div>
 
-                <div class="feed-badge-fps" id="dashFpsValue">FPS: 29.8</div>
+                <div class="feed-badge-fps" id="dashFpsValue">FPS: --</div>
 
                 <div class="feed-status-pill">
                   <span class="dot"></span>
-                  <span id="dashStatusText">Demo Overlay Active...</span>
+                  <span id="dashStatusText">Camera Off — AI Detection Not Active</span>
                 </div>
 
                 <button type="button" class="feed-fullscreen-btn" id="dashFullscreenBtn" title="Toggle fullscreen preview" aria-label="Toggle fullscreen preview">
@@ -196,9 +199,24 @@
                 </button>
               </div>
 
+              <!-- Live Camera Controls Bar -->
+              <div class="feed-toolbar" id="dashCameraToolbar">
+                <div class="feed-btn-group">
+                  <button type="button" class="btn btn-primary btn-sm" id="dashStartCamBtn">Start Camera</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="dashStopCamBtn" disabled>Stop</button>
+                  <button type="button" class="btn btn-outline-emerald btn-sm" id="dashRestartCamBtn">Restart</button>
+                </div>
+                <div class="feed-device-wrap">
+                  <label for="dashCameraDeviceSelect" class="sr-only">Select webcam device</label>
+                  <select id="dashCameraDeviceSelect" class="select-pill feed-device-select" aria-label="Switch available camera">
+                    <option value="">Default Camera</option>
+                  </select>
+                </div>
+              </div>
+
               <div class="feed-meta-note">
-                <span>Frontend prototype: placeholder bounding boxes shown on sample scene. Real AI inference requires Python / OpenCV / YOLO backend.</span>
-                <span class="badge badge-sample">Sample Data</span>
+                <span id="dashFeedNote">Live webcam preview via <code>getUserMedia()</code>. Real AI object detection is not yet active and will be integrated separately.</span>
+                <span class="badge badge-info" id="dashFeedModeBadge">Webcam Mode</span>
               </div>
             </article>
 

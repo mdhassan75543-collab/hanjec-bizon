@@ -483,6 +483,88 @@
   color: var(--text-muted);
 }
 
+.feed-scanline.hidden {
+  display: none;
+}
+
+.feed-badge-live.is-offline {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(12, 18, 22, 0.84);
+}
+
+.feed-badge-live.is-offline .dot {
+  background: var(--text-muted);
+  animation: none;
+}
+
+.feed-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: #091014;
+  border: 1px solid var(--border-subtle);
+}
+
+.feed-btn-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.feed-btn-group .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: none;
+  box-shadow: none;
+}
+
+.feed-device-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.feed-device-select {
+  max-width: 240px;
+  min-width: 160px;
+}
+
+.feed-state-title {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.feed-state-detail {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  max-width: 420px;
+  line-height: 1.45;
+}
+
+.feed-spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgba(0, 230, 118, 0.18);
+  border-top-color: var(--emerald-400);
+  animation: hbSpin 0.85s linear infinite;
+}
+
+@keyframes hbSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .feed-empty-state {
   position: absolute;
   inset: 0;

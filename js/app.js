@@ -9,11 +9,14 @@
     currentPage: 'dashboard',
     dashboardRange: 'today',
     analyticsRange: 'today',
-    dashboardSource: 'demo',
+    dashboardSource: 'webcam',
+    cameraStatus: 'idle',
+    selectedDeviceId: '',
+    availableCameras: [],
     selectedCategory: 'multi',
     selectedSource: 'webcam',
     customLabels: '',
-    showDemoBoxes: true,
+    showDemoBoxes: false,
     notifications: HB_DATA.notifications.map((n) => ({ ...n })),
     settings: loadSettings()
   };
@@ -90,11 +93,12 @@
     const stats = HB_DATA.statsByRange[state.dashboardRange];
     HB_UI.renderStatsGrid(document.getElementById('dashboardStatsGrid'), stats);
 
-    // Bounding Boxes
-    HB_UI.renderBoundingBoxes(document.getElementById('dashBboxLayer'), HB_DATA.demoBoxes, {
-      showOverlay: state.dashboardSource === 'demo' && state.settings.showOverlay,
-      category: 'multi'
-    });
+    // Keep fake bounding boxes hidden on Live Detection Feed
+    const dashBboxLayer = document.getElementById('dashBboxLayer');
+    if (dashBboxLayer) {
+      dashBboxLayer.innerHTML = '';
+      dashBboxLayer.classList.add('hidden');
+    }
 
     // Features Grid
     const featuresEl = document.getElementById('featuresGrid');
@@ -120,60 +124,236 @@
     }
   }
 
-  function handleDashboardSourceChange(source) {
-    state.dashboardSource = source;
+  function setDashboardCameraUI(status, { title, detail, badgeText, statusText, fpsText } = {}) {
+    state.cameraStatus = status;
     const img = document.getElementById('dashFeedImg');
     const video = document.getElementById('dashFeedVideo');
     const empty = document.getElementById('dashFeedEmpty');
+    const spinner = document.getElementById('dashStateSpinner');
+    const stateIcon = document.getElementById('dashStateIcon');
+    const emptyTitle = document.getElementById('dashEmptyTitle');
+    const emptyText = document.getElementById('dashEmptyText');
+    const heroStartBtn = document.getElementById('dashHeroStartBtn');
+    const switchDemoBtn = document.getElementById('dashSwitchDemoBtn');
     const badge = document.getElementById('dashLiveBadge');
-    const badgeText = document.getElementById('dashLiveBadgeText');
-    const statusText = document.getElementById('dashStatusText');
+    const badgeLabel = document.getElementById('dashLiveBadgeText');
+    const statusLabel = document.getElementById('dashStatusText');
+    const fpsEl = document.getElementById('dashFpsValue');
+    const scanline = document.getElementById('dashScanline');
     const bboxLayer = document.getElementById('dashBboxLayer');
+    const startBtn = document.getElementById('dashStartCamBtn');
+    const stopBtn = document.getElementById('dashStopCamBtn');
+    const restartBtn = document.getElementById('dashRestartCamBtn');
+    const modeBadge = document.getElementById('dashFeedModeBadge');
+    const feedNote = document.getElementById('dashFeedNote');
 
-    HB_CAMERA.stopStream();
-    video.classList.add('hidden');
-    img.classList.add('hidden');
-    empty.classList.add('hidden');
+    // Always keep fake bounding boxes hidden on Live Detection Feed
+    if (bboxLayer) {
+      bboxLayer.innerHTML = '';
+      bboxLayer.classList.add('hidden');
+    }
+
+    if (video) video.classList.add('hidden');
+    if (img) img.classList.add('hidden');
+    if (empty) empty.classList.add('hidden');
+    if (spinner) spinner.classList.add('hidden');
+    if (stateIcon) stateIcon.classList.remove('hidden');
+    if (scanline) scanline.classList.add('hidden');
+    if (badge) badge.classList.remove('is-demo', 'is-offline');
+
+    if (status === 'live') {
+      video?.classList.remove('hidden');
+      scanline?.classList.remove('hidden');
+      if (badgeLabel) badgeLabel.textContent = badgeText || 'LIVE';
+      if (statusLabel) statusLabel.textContent = statusText || 'Live Camera Active (AI detection not yet integrated)';
+      if (fpsEl) fpsEl.textContent = fpsText || 'FPS: --';
+      if (startBtn) startBtn.disabled = true;
+      if (stopBtn) stopBtn.disabled = false;
+      if (restartBtn) restartBtn.disabled = false;
+      if (modeBadge) {
+        modeBadge.className = 'badge badge-emerald';
+        modeBadge.textContent = 'Live Webcam';
+      }
+      if (feedNote) {
+        feedNote.innerHTML = 'Live webcam stream active via <code>getUserMedia()</code>. Object detection is not yet active — AI inference will be integrated separately.';
+      }
+      return;
+    }
+
+    if (status === 'demo') {
+      img?.classList.remove('hidden');
+      badge?.classList.add('is-demo');
+      if (badgeLabel) badgeLabel.textContent = 'DEMO MODE';
+      if (statusLabel) statusLabel.textContent = 'Optional Demo Footage (No AI detection active)';
+      if (fpsEl) fpsEl.textContent = 'FPS: --';
+      if (startBtn) startBtn.disabled = false;
+      if (stopBtn) stopBtn.disabled = true;
+      if (restartBtn) restartBtn.disabled = true;
+      if (modeBadge) {
+        modeBadge.className = 'badge badge-sample';
+        modeBadge.textContent = 'Demo Footage';
+      }
+      if (feedNote) {
+        feedNote.textContent = 'Showing optional static demo footage. Switch back to Live Webcam to use your camera.';
+      }
+      return;
+    }
+
+    // Empty / loading / error / idle states
+    empty?.classList.remove('hidden');
+    badge?.classList.add('is-offline');
+    if (fpsEl) fpsEl.textContent = fpsText || 'FPS: --';
+
+    if (status === 'loading') {
+      spinner?.classList.remove('hidden');
+      stateIcon?.classList.add('hidden');
+      if (emptyTitle) emptyTitle.textContent = title || 'Starting Camera...';
+      if (emptyText) emptyText.textContent = detail || 'Waiting for browser camera permission...';
+      if (heroStartBtn) heroStartBtn.classList.add('hidden');
+      if (switchDemoBtn) switchDemoBtn.classList.add('hidden');
+      if (badgeLabel) badgeLabel.textContent = 'LOADING';
+      if (statusLabel) statusLabel.textContent = 'Requesting camera access...';
+      if (startBtn) startBtn.disabled = true;
+      if (stopBtn) stopBtn.disabled = false;
+      if (restartBtn) restartBtn.disabled = true;
+      return;
+    }
+
+    if (heroStartBtn) {
+      heroStartBtn.classList.remove('hidden');
+      heroStartBtn.textContent = status === 'idle' ? 'Start Camera' : 'Retry Camera';
+    }
+    if (switchDemoBtn) switchDemoBtn.classList.remove('hidden');
+    if (emptyTitle) emptyTitle.textContent = title || 'Webcam Ready';
+    if (emptyText) emptyText.textContent = detail || 'Click Start Camera to enable your live webcam preview directly inside this feed.';
+    if (badgeLabel) badgeLabel.textContent = badgeText || 'CAMERA OFF';
+    if (statusLabel) statusLabel.textContent = statusText || 'Camera Off — AI Detection Not Active';
+    if (startBtn) startBtn.disabled = false;
+    if (stopBtn) stopBtn.disabled = true;
+    if (restartBtn) restartBtn.disabled = false;
+    if (modeBadge) {
+      modeBadge.className = 'badge badge-info';
+      modeBadge.textContent = 'Webcam Mode';
+    }
+  }
+
+  async function refreshCameraDevices(selectedId = '') {
+    const select = document.getElementById('dashCameraDeviceSelect');
+    if (!select) return;
+
+    const devices = await HB_CAMERA.getVideoDevices();
+    state.availableCameras = devices;
+
+    if (!devices.length) {
+      select.innerHTML = '<option value="">Default Camera</option>';
+      select.disabled = true;
+      return;
+    }
+
+    select.disabled = false;
+    select.innerHTML = devices
+      .map((dev, index) => {
+        const label = dev.label || `Camera ${index + 1}`;
+        const isSelected = selectedId ? dev.deviceId === selectedId : index === 0;
+        return `<option value="${dev.deviceId}" ${isSelected ? 'selected' : ''}>${label}</option>`;
+      })
+      .join('');
+
+    if (selectedId && devices.some((d) => d.deviceId === selectedId)) {
+      state.selectedDeviceId = selectedId;
+    } else {
+      state.selectedDeviceId = devices[0].deviceId || '';
+    }
+  }
+
+  async function startDashboardCamera(deviceIdOverride) {
+    const sourceSelect = document.getElementById('dashSourceSelect');
+    if (sourceSelect && sourceSelect.value !== 'webcam') {
+      sourceSelect.value = 'webcam';
+    }
+    state.dashboardSource = 'webcam';
+
+    const video = document.getElementById('dashFeedVideo');
+    if (!video) return;
+
+    const targetDeviceId = typeof deviceIdOverride === 'string' ? deviceIdOverride : state.selectedDeviceId;
+
+    setDashboardCameraUI('loading', {
+      title: 'Requesting Camera Access',
+      detail: 'Please allow camera permission in your browser prompt to start the live preview.'
+    });
+
+    await HB_CAMERA.startWebcam(video, {
+      deviceId: targetDeviceId,
+      facingMode: 'user',
+      onSuccess: async (_stream, info) => {
+        state.selectedDeviceId = info.deviceId || targetDeviceId || '';
+        const fpsLabel = info.frameRate ? `FPS: ${info.frameRate}` : 'FPS: LIVE';
+        const resText = info.width && info.height ? ` (${info.width}×${info.height})` : '';
+        setDashboardCameraUI('live', {
+          badgeText: 'LIVE',
+          statusText: `${info.label}${resText} • No AI model active`,
+          fpsText: fpsLabel
+        });
+        await refreshCameraDevices(state.selectedDeviceId);
+        HB_UI.showToast(`Live camera started: ${info.label}`);
+      },
+      onError: (msg, errInfo) => {
+        const code = errInfo && errInfo.code ? errInfo.code : 'error';
+        const badgeText =
+          code === 'permission-denied' ? 'PERMISSION DENIED' :
+          code === 'camera-unavailable' ? 'NO CAMERA' :
+          code === 'camera-busy' ? 'CAMERA BUSY' :
+          'UNAVAILABLE';
+        setDashboardCameraUI(code, {
+          title: (errInfo && errInfo.title) || 'Camera Unavailable',
+          detail: msg,
+          badgeText,
+          statusText: (errInfo && errInfo.title) || 'Camera unavailable'
+        });
+        HB_UI.showToast(msg, 'error');
+      }
+    });
+  }
+
+  function stopDashboardCamera() {
+    const video = document.getElementById('dashFeedVideo');
+    HB_CAMERA.stopStream(video);
+    if (state.dashboardSource === 'demo') {
+      setDashboardCameraUI('demo');
+      return;
+    }
+    setDashboardCameraUI('idle', {
+      title: 'Camera Stopped',
+      detail: 'All camera tracks have been released. Click Start Camera to resume your live preview.',
+      badgeText: 'CAMERA OFF',
+      statusText: 'Camera stopped — tracks released'
+    });
+    HB_UI.showToast('Camera stopped.');
+  }
+
+  async function restartDashboardCamera() {
+    const video = document.getElementById('dashFeedVideo');
+    HB_CAMERA.stopStream(video);
+    await startDashboardCamera(state.selectedDeviceId);
+  }
+
+  function handleDashboardSourceChange(source) {
+    state.dashboardSource = source;
+    const video = document.getElementById('dashFeedVideo');
+    HB_CAMERA.stopStream(video);
 
     if (source === 'demo') {
-      img.classList.remove('hidden');
-      badge.classList.add('is-demo');
-      badgeText.textContent = 'DEMO FEED';
-      statusText.textContent = 'Demo Overlay Active...';
-      HB_UI.renderBoundingBoxes(bboxLayer, HB_DATA.demoBoxes, { showOverlay: state.settings.showOverlay });
+      setDashboardCameraUI('demo');
       return;
     }
 
-    if (source === 'webcam') {
-      badge.classList.remove('is-demo');
-      badgeText.textContent = 'CONNECTING';
-      statusText.textContent = 'Requesting camera permission...';
-      bboxLayer.classList.add('hidden');
-
-      HB_CAMERA.startWebcam(video, {
-        facingMode: 'user',
-        onSuccess: () => {
-          video.classList.remove('hidden');
-          badgeText.textContent = 'LIVE';
-          statusText.textContent = 'Webcam Live (No AI model attached)';
-          HB_UI.showToast('Webcam connected successfully.');
-        },
-        onError: (msg) => {
-          empty.classList.remove('hidden');
-          document.getElementById('dashEmptyText').textContent = msg;
-          badge.classList.add('is-demo');
-          badgeText.textContent = 'OFFLINE';
-          statusText.textContent = 'Camera unavailable';
-          HB_UI.showToast(msg, 'error');
-        }
-      });
-      return;
-    }
-
-    // CCTV / Mobile shortcut redirects nicely to Detection config
-    navigateTo('detection', { source });
-    document.getElementById('dashSourceSelect').value = 'demo';
-    handleDashboardSourceChange('demo');
+    setDashboardCameraUI('idle', {
+      title: 'Webcam Ready',
+      detail: 'Click Start Camera to enable your live webcam preview directly inside this feed.',
+      badgeText: 'CAMERA OFF',
+      statusText: 'Camera Off — AI Detection Not Active'
+    });
   }
 
   /* ------------------------------------------------------------------------
@@ -442,6 +622,30 @@
       HB_CAMERA.toggleFullscreen(document.getElementById('dashFeedViewport'));
     });
 
+    // Live Detection Feed real webcam controls
+    document.getElementById('dashStartCamBtn')?.addEventListener('click', () => startDashboardCamera());
+    document.getElementById('dashHeroStartBtn')?.addEventListener('click', () => startDashboardCamera());
+    document.getElementById('dashStopCamBtn')?.addEventListener('click', stopDashboardCamera);
+    document.getElementById('dashRestartCamBtn')?.addEventListener('click', restartDashboardCamera);
+    document.getElementById('dashSwitchDemoBtn')?.addEventListener('click', () => {
+      const sel = document.getElementById('dashSourceSelect');
+      if (sel) sel.value = 'demo';
+      handleDashboardSourceChange('demo');
+    });
+    document.getElementById('dashCameraDeviceSelect')?.addEventListener('change', (e) => {
+      const deviceId = e.target.value;
+      state.selectedDeviceId = deviceId;
+      if (state.cameraStatus === 'live') {
+        startDashboardCamera(deviceId);
+      }
+    });
+
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', () => {
+        refreshCameraDevices(state.selectedDeviceId);
+      });
+    }
+
     // Detection page camera actions
     document.getElementById('startWebcamBtn')?.addEventListener('click', () => {
       resetDetectionPreview();
@@ -597,18 +801,17 @@
   }
 
   /* ------------------------------------------------------------------------
-     Simulated Live FPS Readout (Cosmetic prototype indicator)
+     Real Track FPS Readout (never fakes FPS when camera is off)
      ------------------------------------------------------------------------ */
   function startFpsTicker() {
     setInterval(() => {
-      const target = state.settings.fpsLimit || 30;
-      const jitter = (Math.random() * 1.4 - 0.7);
-      const val = Math.max(10, Math.min(target, target - 0.2 + jitter)).toFixed(1);
       const dashFps = document.getElementById('dashFpsValue');
-      const detFps = document.getElementById('detFpsValue');
-      if (dashFps) dashFps.textContent = `FPS: ${val}`;
-      if (detFps) detFps.textContent = `FPS: ${val}`;
-    }, 1800);
+      if (dashFps && state.cameraStatus === 'live' && HB_CAMERA.activeStream) {
+        const track = HB_CAMERA.activeStream.getVideoTracks()[0];
+        const fps = track && track.getSettings ? track.getSettings().frameRate : null;
+        if (fps) dashFps.textContent = `FPS: ${Math.round(fps)}`;
+      }
+    }, 2000);
   }
 
   /* ------------------------------------------------------------------------
@@ -628,6 +831,8 @@
     );
 
     renderDashboard();
+    setDashboardCameraUI('idle');
+    refreshCameraDevices();
     renderDetectionSelectors();
     syncDetectionUI();
     renderAnalyticsPage();

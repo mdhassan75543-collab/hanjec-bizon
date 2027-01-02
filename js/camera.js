@@ -1,15 +1,35 @@
 /* ==========================================================================
-   HANJEC BIZON — Camera, Webcam (getUserMedia), Upload Preview & Fullscreen
+   HANJEC BIZON — Camera, Webcam (getUserMedia), Device Switching & Fullscreen
    ========================================================================== */
 
 window.HB_CAMERA = {
   activeStream: null,
   activeObjectUrl: null,
+  activeVideoEl: null,
 
-  stopStream() {
+  isSupported() {
+    return Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  },
+
+  stopStream(videoEl) {
     if (this.activeStream) {
-      this.activeStream.getTracks().forEach((track) => track.stop());
+      this.activeStream.getTracks().forEach((track) => {
+        try {
+          track.stop();
+        } catch {
+          // Ignore track stop errors
+        }
+      });
       this.activeStream = null;
+    }
+
+    const target = videoEl || this.activeVideoEl;
+    if (target && target.srcObject) {
+      target.pause();
+      target.srcObject = null;
+    }
+    if (!videoEl || videoEl === this.activeVideoEl) {
+      this.activeVideoEl = null;
     }
   },
 
@@ -20,31 +40,118 @@ window.HB_CAMERA = {
     }
   },
 
-  async startWebcam(videoEl, { facingMode = 'user', onSuccess, onError } = {}) {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      const msg = 'Camera API is not supported in this browser or requires localhost/HTTPS.';
-      if (onError) onError(msg);
-      return;
+  async getVideoDevices() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      return [];
+    }
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      return devices.filter((d) => d.kind === 'videoinput');
+    } catch {
+      return [];
+    }
+  },
+
+  mapError(err) {
+    const name = err && err.name ? err.name : '';
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+      return {
+        code: 'permission-denied',
+        title: 'Camera Permission Denied',
+        message: 'Access to your camera was blocked. Allow camera permission in your browser address bar, then click Restart.'
+      };
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      return {
+        code: 'camera-unavailable',
+        title: 'No Camera Found',
+        message: 'No webcam or video input device was detected on this system. Connect a camera and click Restart.'
+      };
+    }
+    if (name === 'NotReadableError' || name === 'TrackStartError') {
+      return {
+        code: 'camera-busy',
+        title: 'Camera In Use',
+        message: 'Your camera appears to be in use by another app or tab. Close the other app and click Restart.'
+      };
+    }
+    if (name === 'OverconstrainedError') {
+      return {
+        code: 'overconstrained',
+        title: 'Camera Unavailable',
+        message: 'The selected camera could not be opened with the requested settings. Try another camera from the dropdown.'
+      };
+    }
+    return {
+      code: 'error',
+      title: 'Camera Error',
+      message: (err && err.message) || 'Unable to start the camera. Check browser permissions and try again.'
+    };
+  },
+
+  async startWebcam(videoEl, { deviceId = '', facingMode = 'user', onSuccess, onError } = {}) {
+    if (!this.isSupported()) {
+      const errInfo = {
+        code: 'unsupported',
+        title: 'Camera API Unsupported',
+        message: 'This browser does not support webcam access here. Open the app via http://localhost or HTTPS in a modern browser.'
+      };
+      if (onError) onError(errInfo.message, errInfo);
+      return null;
     }
 
-    try {
-      this.stopStream();
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false
-      });
-      this.activeStream = stream;
-      videoEl.srcObject = stream;
-      await videoEl.play();
-      if (onSuccess) onSuccess(stream);
-    } catch (err) {
-      let msg = 'Unable to access camera. Check browser permissions.';
-      if (err && err.name === 'NotAllowedError') {
-        msg = 'Camera permission was denied. Please allow access in your browser settings.';
-      } else if (err && err.name === 'NotFoundError') {
-        msg = 'No camera device was found on this system.';
+    const buildVideoConstraints = (useExactDevice) => {
+      const base = { width: { ideal: 1280 }, height: { ideal: 720 } };
+      if (deviceId) {
+        return { ...base, deviceId: useExactDevice ? { exact: deviceId } : deviceId };
       }
-      if (onError) onError(msg);
+      return { ...base, facingMode };
+    };
+
+    try {
+      this.stopStream(videoEl);
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: buildVideoConstraints(true),
+          audio: false
+        });
+      } catch (innerErr) {
+        // Fallback if a previously selected deviceId is no longer available
+        if (deviceId && innerErr && (innerErr.name === 'OverconstrainedError' || innerErr.name === 'NotFoundError')) {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode },
+            audio: false
+          });
+        } else {
+          throw innerErr;
+        }
+      }
+
+      this.activeStream = stream;
+      this.activeVideoEl = videoEl;
+      videoEl.srcObject = stream;
+      videoEl.muted = true;
+      await videoEl.play();
+
+      const track = stream.getVideoTracks()[0];
+      const settings = track && track.getSettings ? track.getSettings() : {};
+      const info = {
+        stream,
+        track,
+        label: (track && track.label) || 'Default Camera',
+        deviceId: settings.deviceId || deviceId || '',
+        width: settings.width || 0,
+        height: settings.height || 0,
+        frameRate: settings.frameRate ? Math.round(settings.frameRate) : null
+      };
+
+      if (onSuccess) onSuccess(stream, info);
+      return info;
+    } catch (err) {
+      const errInfo = this.mapError(err);
+      if (onError) onError(errInfo.message, errInfo);
+      return null;
     }
   },
 
@@ -83,3 +190,7 @@ window.HB_CAMERA = {
     }
   }
 };
+
+// Always release active camera tracks when the page is closed or refreshed
+window.addEventListener('beforeunload', () => window.HB_CAMERA.stopStream());
+window.addEventListener('pagehide', () => window.HB_CAMERA.stopStream());
